@@ -10,15 +10,15 @@
  * inside a Hebrew screen still reads the right way round. */
 
 :root {
-  --accent: #5b4fc4;
-  --accent-strong: #453aa6;
-  --accent-soft: #ebe9fb;
-  --bg: #f6f5fa;
+  --accent: #0a6688;
+  --accent-strong: #084f6a;
+  --accent-soft: #e0f1f8;
+  --bg: #f2f7fa;
   --surface: #ffffff;
-  --surface-2: #efeef6;
-  --text: #201d33;
-  --text-muted: #6a6785;
-  --border: #e1dff0;
+  --surface-2: #e7f0f5;
+  --text: #0f2533;
+  --text-muted: #4f6b7c;
+  --border: #d3e2ea;
   --late: #c0392b;
   --late-strong: #a12e21;
   --late-soft: #fbe7e4;
@@ -28,32 +28,32 @@
      needs to be: #b8860b only reached 2.9:1 on a light background. */
   --gold: #8a6408;
   /* Text and icons drawn on a solid --accent fill. White works on the light
-     theme's deep accent; the dark theme's is pale, so it takes dark text
-     there (white on it was 2.5:1). */
+     theme's deep ski blue; the dark theme's is a pale ice blue, so it takes
+     dark text there. */
   --on-accent: #ffffff;
   --radius: 14px;
-  --shadow: 0 1px 2px rgb(32 29 51 / 0.06), 0 4px 14px rgb(32 29 51 / 0.05);
+  --shadow: 0 1px 2px rgb(15 37 51 / 0.06), 0 4px 14px rgb(15 37 51 / 0.05);
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --accent: #a49aef;
-    --accent-strong: #beb6f5;
-    --accent-soft: #2a234a;
-    --bg: #100e1f;
-    --surface: #191630;
-    --surface-2: #221e3d;
-    --text: #eeecf9;
-    --text-muted: #a6a1c6;
-    --border: #302a52;
+    --accent: #6fc6ec;
+    --accent-strong: #9cd8f3;
+    --accent-soft: #0f3247;
+    --bg: #07131b;
+    --surface: #0e1e29;
+    --surface-2: #152a37;
+    --text: #e6f2f8;
+    --text-muted: #9bb5c4;
+    --border: #1f394a;
     --late: #ff9a8a;
     --late-strong: #ffb3a6;
     --late-soft: #3a1c14;
     --due: #e8c06a;
     --due-soft: #33280f;
     --gold: #e8c06a;
-    --on-accent: #15112b;
+    --on-accent: #06212f;
     --shadow: none;
     color-scheme: dark;
   }
@@ -364,7 +364,7 @@ button { font: inherit; cursor: pointer; }
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgb(16 14 31 / 0.5);
+  background: rgb(7 19 27 / 0.5);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -496,8 +496,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
   max-width: 460px;
   padding: 13px 16px;
   border-radius: 12px;
-  background: #241f3f;
-  color: #f4f2fb;
+  background: #12293a;
+  color: #f1f7fb;
   box-shadow: 0 6px 24px rgb(0 0 0 / 0.3);
   font-size: 0.93rem;
 }
@@ -511,7 +511,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
   margin-inline-start: auto;
   background: none;
   border: 0;
-  color: #c9c1fb;
+  color: #9fd8f2;
   font-weight: 700;
   padding: 4px 2px;
   font-size: 0.86rem;

@@ -8,8 +8,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f6f5fa",
-  "theme_color": "#5b4fc4",
+  "background_color": "#f2f7fa",
+  "theme_color": "#0a6688",
   "categories": ["health", "fitness", "sports"],
   "icons": [
     { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
