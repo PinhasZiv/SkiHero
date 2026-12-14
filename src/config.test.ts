@@ -26,3 +26,17 @@ describe('src/config.ts', () => {
     for (const value of [SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY]) expect(value).not.toMatch(/^PASTE_/)
   })
 })
+
+describe('the deploy workflow placeholder warning', () => {
+  it('stays quiet for the filled-in config, and would catch a placeholder', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const root = join(import.meta.dirname ?? __dirname, '..')
+    const workflow = readFileSync(join(root, '.github/workflows/deploy.yml'), 'utf8')
+    const pattern = workflow.match(/grep -q "([^"]+)" src\/config\.ts/)?.[1]
+    expect(pattern).toBeTruthy()
+    const config = readFileSync(join(root, 'src/config.ts'), 'utf8')
+    expect(config.includes(pattern!)).toBe(false)
+    expect(`export const SUPABASE_ANON_KEY = 'PASTE_SKIHERO_ANON_KEY'`.includes(pattern!)).toBe(true)
+  })
+})

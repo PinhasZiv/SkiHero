@@ -63,7 +63,7 @@ jobs:
           # The Supabase details live in src/config.ts rather than in build
           # secrets, so that filling them in is one edit in the web editor.
           # Both values are public by design - see the comment in that file.
-          if grep -q "PASTE_" src/config.ts; then
+          if grep -q "= 'PASTE_" src/config.ts; then
             echo "::warning::src/config.ts still has its placeholders, so the app will show the setup screen. The keys come from the SkiHero Supabase project."
           fi
           npm run build
