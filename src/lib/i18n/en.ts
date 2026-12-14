@@ -5,6 +5,7 @@
 // half-translated interface is worse than an untranslated one, because you
 // only find the gaps by stumbling into them.
 
+import type { PhysioSummary } from '../workouts/insights'
 import type { Strings } from './he'
 
 export const en: Strings = {
@@ -189,6 +190,26 @@ export const en: Strings = {
       removeLink: 'Remove link',
       badLink: 'The link has to start with https://',
       linkSaved: 'Link saved',
+      timerTitle: 'Timer',
+      setOf: (set: number, sets: number) => `Set ${set} of ${sets}`,
+      startHold: (seconds: number) => `Start a ${seconds}-second hold`,
+      startRest: 'Start rest',
+      holding: 'Hold',
+      resting: 'Rest',
+      stop: 'Stop',
+      allSets: 'All sets done. Well done!',
+      restart: 'Start over',
+      timeLeft: (seconds: number) => `${seconds} seconds left`,
+      weightTitle: 'Weight',
+      weightLabel: 'Weight in kg',
+      rirLabel: 'How many more good reps could you have done on the last set?',
+      rirNone: 'Not picked',
+      lastTime: (load: number, date: string) => `Last time: ${load} kg (${date})`,
+      suggest: (load: number, more: boolean) =>
+        more ? `Suggested today: ${load} kg, since you had at least 2 reps left last time.` : `Suggested today: ${load} kg again.`,
+      saveWeight: 'Save the weight',
+      weightSaved: 'Weight saved. It is logged with the workout when you finish.',
+      badWeight: 'The weight needs to be a number from 0 to 500.',
       close: 'Close',
     },
     log: {
@@ -203,9 +224,37 @@ export const en: Strings = {
       note: (text: string) => `Note: ${text}`,
       exercises: (n: number) => `Exercises done (${n})`,
       sets: (n: number) => (n === 1 ? '' : `${n} sets`),
+      load: (kg: number) => `${kg} kg`,
       noExercises: 'No exercises ticked.',
       skippedDay: 'Skipped, no knee check.',
       loadFailed: "Couldn't load the log.",
+      trendTitle: 'Knee pain after workouts',
+      trendAria: (count: number, warnings: number) =>
+        `Knee pain chart of ${count} knee checks from the last two months${warnings > 0 ? `, ${warnings} of them with a warning sign` : ''}`,
+      trendLegend: 'Each bar is one knee check, from 0 to 10. An orange bar is a day with a warning sign. The dashed line is pain 3.',
+      trendEmpty: 'The chart shows up after at least two knee checks.',
+      readyTitle: 'The current phase looks like it is going well',
+      readyBody: (sessions: number) =>
+        `${sessions} workouts in the last two weeks, pain of 2 at most and no warning signs. You can go through the checklist for the next phase in the Program tab. The decision is yours and your physio's.`,
+      notYetTitle: 'Toward the next phase',
+      notYetBody: (sessions: number, need: number, daysInPhase: number, needDays: number) =>
+        `${sessions} of ${need} workouts in the last two weeks · day ${daysInPhase} of the phase (at least ${needDays}). Pain also needs to stay at 2 or less with no warning signs.`,
+      share: 'Share a summary with the physio',
+      copied: 'Summary copied. You can paste it into a message to your physio.',
+      shareFailed: "Couldn't copy the summary.",
+      summaryTitle: 'Knee rehab training summary',
+      summaryText: (s: PhysioSummary, date: (iso: string) => string) =>
+        [
+          `Knee rehab training summary, ${date(s.from)} to ${date(s.to)} (phase ${s.phase})`,
+          `Workouts: ${s.done} full, ${s.partial} partial, ${s.skipped} skipped`,
+          s.checks > 0
+            ? `Pain after workouts: average ${s.avgPain} of 10, highest ${s.maxPain} (${s.checks} checks)`
+            : 'No knee checks logged',
+          `New swelling: ${s.swellingDays} days · knee gave way: ${s.gaveWayDays} days`,
+          s.warningDays.length > 0 ? `Days with a warning sign: ${s.warningDays.map(date).join(', ')}` : 'No days with a warning sign',
+          ...(s.loads.length > 0 ? ['Latest weights:', ...s.loads.map((l) => `- ${l.name}: ${l.load} kg (${date(l.date)})`)] : []),
+          ...(s.notes.length > 0 ? ['Notes:', ...s.notes.map((n) => `- ${date(n.date)}: ${n.text}`)] : []),
+        ].join('\n'),
     },
     closed: {
       reopen: 'Reopen to edit',

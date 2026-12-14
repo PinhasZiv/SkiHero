@@ -6,6 +6,10 @@ import { EXERCISES, type Prescription } from '../../lib/workouts/program'
 import { isVideoUrl } from '../../lib/workouts/today'
 import { useDialog } from '../../lib/useDialog'
 import { ExerciseAnimation } from './ExerciseAnimation'
+import { SetTimer } from './SetTimer'
+import { WeightLog, type LoadEntry } from './WeightLog'
+import { holdSeconds, isLoadable, type LastLoad } from '../../lib/workouts/insights'
+import { setsOf } from '../../lib/workouts/today'
 
 interface ExerciseSheetProps {
   prescription: Prescription
@@ -15,6 +19,12 @@ interface ExerciseSheetProps {
   onSaveVideo: (url: string) => Promise<void>
   onRemoveVideo: () => Promise<void>
   onClose: () => void
+  /** Today's workout: offer the set timer and, for strength work, the weight. */
+  today?: {
+    load: LoadEntry | undefined
+    lastLoad: LastLoad | undefined
+    onSaveLoad: (entry: LoadEntry) => void
+  }
 }
 
 /**
@@ -31,6 +41,7 @@ export function ExerciseSheet({
   onSaveVideo,
   onRemoveVideo,
   onClose,
+  today,
 }: ExerciseSheetProps) {
   const { t, language } = useI18n()
   const { titleId, dialogProps } = useDialog<HTMLDivElement>(onClose)
@@ -45,6 +56,8 @@ export function ExerciseSheet({
   const [link, setLink] = useState(videoUrl ?? '')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const hold = holdSeconds(prescription.dose)
+  const sets = setsOf(prescription.dose)
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -99,6 +112,11 @@ export function ExerciseSheet({
             <b>{t.workouts.exercise.limit}: </b>
             {exercise.limit[language]}
           </p>
+        )}
+
+        {today && (hold !== null || sets > 1) && <SetTimer sets={sets} holdSeconds={hold} />}
+        {today && isLoadable(exercise.id) && !homeFirst && (
+          <WeightLog current={today.load} last={today.lastLoad} onSave={today.onSaveLoad} />
         )}
 
         {atHome && (

@@ -75,3 +75,30 @@ test('a session finished today shows in the log straight away', async ({ page })
   await page.locator('.workout-log-day summary').click()
   await expect(page.locator('.workout-log-day').getByText('אופניים נייחים')).toBeVisible()
 })
+
+test('the log shows a knee pain chart, the phase readiness, and copies a summary for the physio', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const db = makeFakeDb({
+    workoutSettings: programSettings({ program_start: shift(-10), phase_started_on: shift(-10) }),
+    workoutSessions: [
+      session('ws-1', shift(-3), { pain: 1 }),
+      session('ws-2', shift(-1), { pain: 5, new_swelling: true }),
+    ],
+    workoutLogs: [],
+  })
+  await seed(page, db)
+  await page.addInitScript(() => { Object.defineProperty(navigator, 'share', { value: undefined }) })
+  await page.goto('/?tab=workouts')
+  await page.getByRole('button', { name: 'יומן' }).click()
+
+  const bars = page.getByTestId('trend-bar')
+  await expect(bars).toHaveCount(2)
+  await expect(page.locator('[data-testid="trend-bar"][data-warning="true"]')).toHaveCount(1)
+  await expect(page.locator('.workout-ready')).toBeVisible()
+  await expect(page.locator('.workout-ready-yes')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'שיתוף סיכום לפיזיותרפיסט' }).click()
+  await expect(page.getByText('הסיכום הועתק', { exact: false })).toBeVisible()
+  const copied = await page.evaluate(() => navigator.clipboard.readText())
+  expect(copied).toContain('סיכום אימוני שיקום הברך')
+})

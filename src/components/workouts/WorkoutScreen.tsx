@@ -24,6 +24,8 @@ import { CheckIcon } from '../Icons'
 import { useToast } from '../Toast'
 import { CheckInSheet, type CheckInAnswers } from './CheckInSheet'
 import { ExerciseSheet } from './ExerciseSheet'
+import type { LoadEntry } from './WeightLog'
+import { lastLoads, type LastLoad } from '../../lib/workouts/insights'
 import { LoggedDay, LogView } from './LogView'
 import { DayView, ProgramOverview } from './ProgramView'
 import { TodayReminder } from './TodayReminder'
@@ -74,9 +76,12 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
   const [view, setView] = useState<View>('today')
   const [loadError, setLoadError] = useState(false)
   const [ticked, setTicked] = useState<Set<string>>(new Set())
+  // Today's weights, by exercise; saved with the session when it is finished.
+  const [loads, setLoads] = useState<Record<string, LoadEntry>>({})
   const [open, setOpen] = useState<Prescription | null>(null)
   const [checkingIn, setCheckingIn] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [previousLoads, setLastLoads] = useState<Record<string, LastLoad>>({})
   const [away, setAway] = useState(() => readAway(today))
   // A logged day is closed: its summary shows in place of the list, until
   // the person opens it again to change something.
@@ -110,17 +115,27 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
   const load = useCallback(async () => {
     setLoadError(false)
     try {
-      const [climbs, logged, videos, records, remindAt] = await Promise.all([
+      const [climbs, logged, videos, records, remindAt, history] = await Promise.all([
         workoutApi.fetchClimbs(weekStart(today), addDays(today, 14)),
         workoutApi.fetchSession(today),
         workoutApi.fetchVideoLinks(),
         workoutApi.fetchDayRecords(weekStart(today), today),
         // Today's moved reminder is a nicety: failing to read it never blocks the workout.
         workoutApi.fetchReminderOverride(today).catch(() => null),
+        // Last weights only suggest the next one: never block the workout on them.
+        workoutApi.fetchLog(addDays(today, -60), addDays(today, -1)).catch(() => []),
       ])
       setLoaded({ climbs, session: logged?.session ?? null, videos, records, logs: logged?.logs ?? [], remindAt })
       setReopened(false)
       setTicked(new Set((logged?.logs ?? []).filter((log) => log.sets_done > 0).map((log) => log.exercise_id)))
+      setLoads(
+        Object.fromEntries(
+          (logged?.logs ?? [])
+            .filter((log) => log.load_kg !== null)
+            .map((log) => [log.exercise_id, { load: Number(log.load_kg), repsInReserve: log.reps_in_reserve }]),
+        ),
+      )
+      setLastLoads(lastLoads(history))
     } catch {
       setLoadError(true)
     }
@@ -206,7 +221,7 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
 
   async function record(status: WorkoutSession['status'], answers: CheckInAnswers | null) {
     if (!day.kind) return
-    const logs = status === 'skipped' ? [] : logsFor(day.items, ticked)
+    const logs = status === 'skipped' ? [] : logsFor(day.items, ticked, loads)
     const saved = await workoutApi.saveSession(
       userId,
       {
@@ -252,6 +267,13 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
     } finally {
       setBusy(false)
     }
+  }
+
+  function saveLoad(exerciseId: string, entry: LoadEntry) {
+    setLoads((current) => ({ ...current, [exerciseId]: entry }))
+    // A weight means the exercise was done.
+    setTicked((current) => new Set(current).add(exerciseId))
+    toast.show(t.workouts.exercise.weightSaved)
   }
 
   async function moveReminder(remindAt: number) {
@@ -486,6 +508,15 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
           onSaveVideo={(url) => saveVideo(open.exercise, url)}
           onRemoveVideo={() => removeVideo(open.exercise)}
           onClose={() => setOpen(null)}
+          today={
+            closed
+              ? undefined
+              : {
+                  load: loads[open.exercise],
+                  lastLoad: previousLoads[open.exercise],
+                  onSaveLoad: (entry) => saveLoad(open.exercise, entry),
+                }
+          }
         />
       )}
 

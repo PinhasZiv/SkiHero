@@ -3,7 +3,16 @@ import { formatDate } from '../../lib/format'
 import { addDays } from '../../lib/dates'
 import { useI18n } from '../../lib/i18n'
 import * as workoutApi from '../../lib/workouts/api'
+import {
+  READY_DAYS,
+  READY_SESSIONS,
+  kneeTrend,
+  phaseReadiness,
+  physioSummary,
+  type TrendPoint,
+} from '../../lib/workouts/insights'
 import { doneExercises, kneeSummary, logTotals, type LogDay } from '../../lib/workouts/log'
+import { useToast } from '../Toast'
 import type { ExerciseLog, WorkoutSession, WorkoutSettings } from '../../lib/workouts/today'
 
 /** How far back the log reaches. */
@@ -40,6 +49,7 @@ export function LoggedDay({ session, logs }: { session: WorkoutSession; logs: re
             <li key={index}>
               {item.name}
               {item.sets > 1 && <span className="muted"> · {t.workouts.log.sets(item.sets)}</span>}
+              {item.load !== null && <span className="muted"> · {t.workouts.log.load(item.load)}</span>}
             </li>
           ))}
         </ul>
@@ -91,11 +101,28 @@ export function LogView({ settings, today }: { settings: WorkoutSettings; today:
   if (days.length === 0) return <p className="muted workout-log-empty">{t.workouts.log.empty}</p>
 
   const totals = logTotals(days)
+  const trend = kneeTrend(days, days[days.length - 1].session.session_on, today)
+  const readiness = phaseReadiness(days, settings, today)
   return (
     <div className="workout-log">
       <p className="muted small">
         {t.workouts.log.range} · {t.workouts.log.totals(totals.done, totals.partial, totals.skipped)}
       </p>
+
+      <KneeTrendChart points={trend} />
+
+      {readiness && (
+        <section className={readiness.kind === 'ready' ? 'card workout-ready workout-ready-yes' : 'card workout-ready'}>
+          <h3>{readiness.kind === 'ready' ? t.workouts.log.readyTitle : t.workouts.log.notYetTitle}</h3>
+          <p className="small">
+            {readiness.kind === 'ready'
+              ? t.workouts.log.readyBody(readiness.sessions)
+              : t.workouts.log.notYetBody(readiness.sessions, READY_SESSIONS, readiness.daysInPhase, READY_DAYS)}
+          </p>
+        </section>
+      )}
+
+      <ShareSummary days={days} settings={settings} today={today} />
       <ul className="workout-log-list">
         {days.map((day) => {
           const knee = kneeSummary(day.session)
@@ -122,5 +149,94 @@ export function LogView({ settings, today }: { settings: WorkoutSettings; today:
         })}
       </ul>
     </div>
+  )
+}
+
+/** Chart geometry, in SVG units. */
+const CHART = { width: 320, height: 120, top: 8, bottom: 20, left: 22, right: 4 }
+
+/**
+ * Pain after each workout as bars, warning days in orange, with a dashed line
+ * at 3 - the plan's limit - so a creeping trend shows before it is a problem.
+ */
+export function KneeTrendChart({ points }: { points: readonly TrendPoint[] }) {
+  const { t, language } = useI18n()
+  if (points.length < 2) return <p className="muted small workout-trend-empty">{t.workouts.log.trendEmpty}</p>
+
+  const plotWidth = CHART.width - CHART.left - CHART.right
+  const plotHeight = CHART.height - CHART.top - CHART.bottom
+  const step = plotWidth / points.length
+  const barWidth = Math.max(2, Math.min(18, step * 0.7))
+  const y = (pain: number) => CHART.top + plotHeight - (pain / 10) * plotHeight
+  const warnings = points.filter((point) => point.warning).length
+  // In Hebrew the newest day sits on the left, the way the eye reads.
+  const x = (index: number) =>
+    CHART.left + (language === 'he' ? points.length - 1 - index : index) * step + (step - barWidth) / 2
+
+  return (
+    <section className="card workout-trend">
+      <h3>{t.workouts.log.trendTitle}</h3>
+      <svg
+        viewBox={`0 0 ${CHART.width} ${CHART.height}`}
+        role="img"
+        aria-label={t.workouts.log.trendAria(points.length, warnings)}
+        className="workout-trend-chart"
+      >
+        {[0, 5, 10].map((tick) => (
+          <g key={tick}>
+            <line className="trend-grid" x1={CHART.left} x2={CHART.width - CHART.right} y1={y(tick)} y2={y(tick)} />
+            <text className="trend-tick" x={CHART.left - 4} y={y(tick) + 3} textAnchor="end">
+              {tick}
+            </text>
+          </g>
+        ))}
+        <line className="trend-limit" x1={CHART.left} x2={CHART.width - CHART.right} y1={y(3)} y2={y(3)} />
+        {points.map((point, index) => (
+          <rect
+            key={point.date}
+            data-testid="trend-bar"
+            data-warning={point.warning ? 'true' : 'false'}
+            className={point.warning ? 'trend-bar trend-bar-warn' : 'trend-bar'}
+            x={x(index)}
+            y={y(Math.max(point.pain, 0.2))}
+            width={barWidth}
+            height={CHART.top + plotHeight - y(Math.max(point.pain, 0.2))}
+            rx={1.5}
+          >
+            <title>{`${formatDate(point.date, language)}: ${t.workouts.log.pain(point.pain)}`}</title>
+          </rect>
+        ))}
+      </svg>
+      <p className="muted small">{t.workouts.log.trendLegend}</p>
+    </section>
+  )
+}
+
+/** Shares, or copies, a plain-text summary of the last four weeks for the physio. */
+function ShareSummary({ days, settings, today }: { days: readonly LogDay[]; settings: WorkoutSettings; today: string }) {
+  const { t, language } = useI18n()
+  const toast = useToast()
+
+  async function share() {
+    const summary = physioSummary(days, settings, today, language)
+    const text = t.workouts.log.summaryText(summary, (iso) => formatDate(iso, language))
+    try {
+      if (typeof navigator.share === 'function') {
+        await navigator.share({ title: t.workouts.log.summaryTitle, text })
+        return
+      }
+      await navigator.clipboard.writeText(text)
+      toast.show(t.workouts.log.copied)
+    } catch (cause) {
+      // Closing the share sheet is not a failure.
+      if (cause instanceof DOMException && cause.name === 'AbortError') return
+      toast.show(t.workouts.log.shareFailed, { tone: 'error' })
+    }
+  }
+
+  return (
+    <button type="button" className="btn btn-ghost workout-share" onClick={() => void share()}>
+      {t.workouts.log.share}
+    </button>
   )
 }

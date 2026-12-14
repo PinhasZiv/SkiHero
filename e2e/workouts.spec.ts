@@ -605,3 +605,42 @@ test('when the workout settings cannot be read, it says so and offers a retry - 
   await page.getByRole('button', { name: 'ניסיון נוסף' }).click()
   await expect(page.getByText(/שלב 1 · עוד 60 ימים לתאריך היעד/)).toBeVisible()
 })
+
+test('a held exercise has a set timer that counts down and then rests', async ({ page }) => {
+  await page.clock.install()
+  const db = makeFakeDb({ workoutSettings: settings() })
+  await seed(page, db)
+  await page.goto('/?tab=workouts')
+  await page.getByRole('button', { name: 'פרטים על עמידה על רגל אחת' }).click()
+  const sheet = page.getByRole('dialog', { name: 'עמידה על רגל אחת' })
+  await expect(sheet.getByText('סט 1 מתוך 3')).toBeVisible()
+  await sheet.getByRole('button', { name: 'התחלת החזקה של 30 שניות' }).click()
+  await expect(sheet.getByText('מחזיקים')).toBeVisible()
+  await page.clock.runFor(31_000)
+  await expect(sheet.getByText('מנוחה', { exact: true })).toBeVisible()
+})
+
+test('a weight saved for a strength exercise ticks it and is logged with the session', async ({ page }) => {
+  const db = makeFakeDb({
+    workoutSettings: settings({ program_start: shift(-1), phase_started_on: shift(-1) }),
+    workoutSessions: [{ id: 'ws-old', session_on: shift(-1), session_kind: 'B', phase: 1, status: 'done', pain: 0, new_swelling: false, gave_way: false, note: null }],
+    workoutLogs: [{ session_id: 'ws-old', exercise_id: 'supported_lunge', sets_done: 3, load_kg: 8, reps_in_reserve: 3 }],
+  })
+  await seed(page, db)
+  await page.goto('/?tab=workouts')
+  await page.getByRole('button', { name: 'פרטים על לאנג׳ עם תמיכת ידיים' }).click()
+  const sheet = page.getByRole('dialog', { name: 'לאנג׳ עם תמיכת ידיים' })
+  await expect(sheet.getByText(/בפעם הקודמת: 8 ק״ג/)).toBeVisible()
+  await expect(sheet.getByText(/הצעה להיום: 9 ק״ג/)).toBeVisible()
+  await expect(sheet.getByLabel('משקל בק״ג')).toHaveValue('9')
+  await sheet.getByLabel('משקל בק״ג').fill('9,5')
+  await sheet.getByRole('button', { name: 'שמירת המשקל' }).click()
+  await expect(page.getByText('המשקל נשמר. הוא יירשם עם האימון כשמסיימים.')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('checkbox', { name: /^לאנג׳ עם תמיכת ידיים/ })).toHaveAttribute('aria-checked', 'true')
+
+  await page.getByRole('button', { name: 'סיום ובדיקת ברך' }).click()
+  await page.getByRole('dialog', { name: 'איך הברך אחרי האימון?' }).getByRole('button', { name: 'שמירה' }).click()
+  await expect(page.getByText('האימון נרשם', { exact: true })).toBeVisible()
+  expect(db.workoutLogs?.find((row) => row.session_id !== 'ws-old' && row.exercise_id === 'supported_lunge')).toMatchObject({ load_kg: 9.5 })
+})
