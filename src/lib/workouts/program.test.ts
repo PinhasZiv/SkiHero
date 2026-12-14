@@ -225,3 +225,13 @@ describe('demo videos and home alternatives', () => {
     }
   })
 })
+
+describe('trunk exercises', () => {
+  it('say they work the trunk, not the arms, since their videos show arms', () => {
+    for (const id of ['plank', 'side_plank', 'pallof_press'] as const) {
+      const how = EXERCISES[id].how
+      expect(how.he).toMatch(/לא לידיים/)
+      expect(how.en).toMatch(/not an arm one/)
+    }
+  })
+})
