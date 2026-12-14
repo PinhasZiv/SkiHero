@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { formatDate, relativeDay } from '../../lib/format'
 import { useI18n } from '../../lib/i18n'
 import { addDays } from '../../lib/dates'
+import { readParam, stripParam } from '../../lib/urlParams'
 import * as workoutApi from '../../lib/workouts/api'
 import { EXERCISES, type Prescription } from '../../lib/workouts/program'
+import { clock } from '../../lib/workouts/reminders'
 import { assessCheckIn, daysToGoal, weekStart, type DayRecord } from '../../lib/workouts/schedule'
 import {
   finishStatus,
@@ -12,6 +14,7 @@ import {
   nextWorkout,
   programState,
   workoutFor,
+  type ExerciseLog,
   type WorkoutSection,
   type WorkoutSession,
   type WorkoutSettings,
@@ -21,12 +24,14 @@ import { CheckIcon } from '../Icons'
 import { useToast } from '../Toast'
 import { CheckInSheet, type CheckInAnswers } from './CheckInSheet'
 import { ExerciseSheet } from './ExerciseSheet'
+import { LoggedDay, LogView } from './LogView'
 import { DayView, ProgramOverview } from './ProgramView'
+import { TodayReminder } from './TodayReminder'
 
 const SECTIONS: WorkoutSection[] = ['warmUp', 'flexion', 'main']
 
-type View = 'today' | 'date' | 'program'
-const VIEWS: View[] = ['today', 'date', 'program']
+type View = 'today' | 'date' | 'log' | 'program'
+const VIEWS: View[] = ['today', 'date', 'log', 'program']
 
 /** The day the person said they are away from the gym, kept on this device. */
 const AWAY_KEY = 'skihero.workouts.awayFromGym'
@@ -45,7 +50,14 @@ interface Loaded {
   videos: Record<string, string>
   /** What was logged earlier this week, to move a missed session along. */
   records: DayRecord[]
+  /** The exercises logged with today's session, shown once the day is closed. */
+  logs: ExerciseLog[]
+  /** Today's reminder, moved for today only; null keeps the usual times. */
+  remindAt: number | null
 }
+
+/** A tap on the notification's "another time" opens the app with this. */
+const REMINDER_PARAM = 'reminder'
 
 /**
  * Today's session from the ski-prep plan: the list of exercises to tick off,
@@ -54,7 +66,7 @@ interface Loaded {
  */
 export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
   const { t, language } = useI18n()
-  const { today, session: auth } = useApp()
+  const { today, session: auth, profile } = useApp()
   const toast = useToast()
   const userId = auth?.user.id ?? ''
 
@@ -66,6 +78,19 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
   const [checkingIn, setCheckingIn] = useState(false)
   const [busy, setBusy] = useState(false)
   const [away, setAway] = useState(() => readAway(today))
+  // A logged day is closed: its summary shows in place of the list, until
+  // the person opens it again to change something.
+  const [reopened, setReopened] = useState(false)
+  const [pickReminder] = useState(() => readParam(REMINDER_PARAM) === 'today')
+
+  useEffect(() => {
+    stripParam(REMINDER_PARAM)
+  }, [])
+
+  useEffect(() => {
+    // The notification's "another time" lands on today's view.
+    if (pickReminder) setView('today')
+  }, [pickReminder])
 
   useEffect(() => {
     setAway(readAway(today))
@@ -85,13 +110,16 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
   const load = useCallback(async () => {
     setLoadError(false)
     try {
-      const [climbs, logged, videos, records] = await Promise.all([
+      const [climbs, logged, videos, records, remindAt] = await Promise.all([
         workoutApi.fetchClimbs(weekStart(today), addDays(today, 14)),
         workoutApi.fetchSession(today),
         workoutApi.fetchVideoLinks(),
         workoutApi.fetchDayRecords(weekStart(today), today),
+        // Today's moved reminder is a nicety: failing to read it never blocks the workout.
+        workoutApi.fetchReminderOverride(today).catch(() => null),
       ])
-      setLoaded({ climbs, session: logged?.session ?? null, videos, records })
+      setLoaded({ climbs, session: logged?.session ?? null, videos, records, logs: logged?.logs ?? [], remindAt })
+      setReopened(false)
       setTicked(new Set((logged?.logs ?? []).filter((log) => log.sets_done > 0).map((log) => log.exercise_id)))
     } catch {
       setLoadError(true)
@@ -145,6 +173,9 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
     logged.status !== 'skipped' &&
     assessCheckIn({ pain: logged.pain ?? 0, newSwelling: logged.new_swelling === true, gaveWay: logged.gave_way === true }) === 'stop'
   const total = day.items.length
+  // A logged day reads as finished: its summary, not the list to tick.
+  const closed = logged !== null && !reopened
+  const closedNext = closed ? nextWorkout(settings, loaded.climbs, today, loaded.records) : null
   const doneCount = day.items.filter((item) => ticked.has(item.prescription.exercise)).length
 
   function toggle(exerciseId: string) {
@@ -175,6 +206,7 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
 
   async function record(status: WorkoutSession['status'], answers: CheckInAnswers | null) {
     if (!day.kind) return
+    const logs = status === 'skipped' ? [] : logsFor(day.items, ticked)
     const saved = await workoutApi.saveSession(
       userId,
       {
@@ -187,9 +219,10 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
         gave_way: answers?.gaveWay ?? null,
         note: answers?.note ? answers.note : null,
       },
-      status === 'skipped' ? [] : logsFor(day.items, ticked),
+      logs,
     )
-    setLoaded((current) => (current ? { ...current, session: saved } : current))
+    setLoaded((current) => (current ? { ...current, session: saved, logs } : current))
+    setReopened(false)
   }
 
   function startFinish() {
@@ -219,6 +252,18 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
     } finally {
       setBusy(false)
     }
+  }
+
+  async function moveReminder(remindAt: number) {
+    await workoutApi.setReminderOverride(userId, today, remindAt)
+    setLoaded((current) => (current ? { ...current, remindAt } : current))
+    toast.show(t.workouts.reminder.saved(clock(remindAt)))
+  }
+
+  async function resetReminder() {
+    await workoutApi.clearReminderOverride(today)
+    setLoaded((current) => (current ? { ...current, remindAt: null } : current))
+    toast.show(t.workouts.reminder.resetDone)
   }
 
   async function saveVideo(exerciseId: string, url: string) {
@@ -261,6 +306,8 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
         {viewPicker}
         {view === 'date' ? (
           <DayView settings={settings} today={today} {...video} />
+        ) : view === 'log' ? (
+          <LogView settings={settings} today={today} />
         ) : (
           <ProgramOverview settings={settings} {...video} />
         )}
@@ -310,7 +357,32 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
         </p>
       )}
 
-      {day.kind && hasAtHomeOption(day.items) && (
+      {closed && logged && (
+        <section className="card day-closed" aria-live="polite">
+          <h2 className="workout-title">{t.workouts.kindName[logged.session_kind]}</h2>
+          <p className="status status-ok">{t.workouts.status[logged.status]}</p>
+          <LoggedDay session={logged} logs={loaded.logs} />
+          {closedNext?.kind && (
+            <p>{t.workouts.nextWorkout(t.workouts.kindName[closedNext.kind], relativeDay(closedNext.date, today, language))}</p>
+          )}
+          <button type="button" className="btn btn-ghost" onClick={() => setReopened(true)}>
+            {t.workouts.closed.reopen}
+          </button>
+        </section>
+      )}
+
+      {!closed && state === 'active' && day.kind && !logged && (
+        <TodayReminder
+          settings={settings}
+          remindAt={loaded.remindAt}
+          timezone={profile?.timezone ?? 'UTC'}
+          startOpen={pickReminder}
+          onMove={moveReminder}
+          onReset={resetReminder}
+        />
+      )}
+
+      {!closed && day.kind && hasAtHomeOption(day.items) && (
         <>
           <button
             type="button"
@@ -335,7 +407,7 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
         </section>
       )}
 
-      {day.kind && (
+      {!closed && day.kind && (
         <>
           <h2 className="workout-title">{t.workouts.kindName[day.kind]}</h2>
           {logged && <p className="status status-ok">{t.workouts.status[logged.status]}</p>}
@@ -397,6 +469,11 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
             <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void skip()}>
               {t.workouts.skip}
             </button>
+            {logged && (
+              <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => setReopened(false)}>
+                {t.workouts.closed.keep}
+              </button>
+            )}
           </div>
         </>
       )}

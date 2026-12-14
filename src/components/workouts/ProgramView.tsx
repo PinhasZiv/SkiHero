@@ -5,9 +5,10 @@ import { addDays } from '../../lib/dates'
 import * as workoutApi from '../../lib/workouts/api'
 import { EXERCISES, FLEXION, WARM_UP, sessionPlan, type Prescription } from '../../lib/workouts/program'
 import { WEEK_SHAPES, weekStart, type DayRecord } from '../../lib/workouts/schedule'
-import { programState, workoutFor, type WorkoutSession, type WorkoutSettings } from '../../lib/workouts/today'
+import { programState, workoutFor, type ExerciseLog, type WorkoutSession, type WorkoutSettings } from '../../lib/workouts/today'
 import { isLaterWeek, phaseCalendar, phaseOn, phaseSessions, typicalWeek } from '../../lib/workouts/viewer'
 import { ExerciseSheet } from './ExerciseSheet'
+import { LoggedDay } from './LogView'
 
 interface VideoProps {
   videos: Record<string, string>
@@ -61,6 +62,8 @@ interface DayData {
   climbs: string[]
   records: DayRecord[]
   logged: WorkoutSession | null
+  /** The exercises ticked in that session. */
+  logs: ExerciseLog[]
 }
 
 /**
@@ -86,7 +89,7 @@ export function DayView({ settings, today, ...video }: VideoProps & { settings: 
       date <= today ? workoutApi.fetchSession(date) : Promise.resolve(null),
     ])
       .then(([climbs, records, logged]) => {
-        if (live) setData({ date, climbs, records, logged: logged?.session ?? null })
+        if (live) setData({ date, climbs, records, logged: logged?.session ?? null, logs: logged?.logs ?? [] })
       })
       .catch(() => {
         if (live) setFailed(true)
@@ -149,6 +152,7 @@ export function DayView({ settings, today, ...video }: VideoProps & { settings: 
             <p className="muted small">{t.workouts.dayView.climbing}</p>
           )}
           {logged && <p className="status status-ok">{t.workouts.dayView.logged[logged.status]}</p>}
+          {logged && <LoggedDay session={logged} logs={data?.logs ?? []} />}
           {state === 'active' && past && !logged && day.kind && <p className="muted small">{t.workouts.dayView.notLogged}</p>}
 
           {day.kind && (

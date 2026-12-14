@@ -9,6 +9,13 @@ import { useToast } from '../Toast'
 const DEFAULT_DAYS = [0, 1, 2, 3, 4]
 
 /**
+ * Which of the form's fields show. Settings splits them into its own pages
+ * (the plan's dates and days, the reminder time, the knee); the first-run
+ * form shows them all.
+ */
+export type SettingsPart = 'all' | 'program' | 'reminders' | 'knee'
+
+/**
  * The few facts the plan needs: when it starts, the target date it counts
  * down to, which days the gym is open, the reminder time (none until one is
  * picked), and whether a clinician has cleared jumps - and, in Settings,
@@ -18,8 +25,11 @@ const DEFAULT_DAYS = [0, 1, 2, 3, 4]
  * `setup` is the first-run form (and the one shown while the program is
  * off): there is no on/off switch, since saving it is what switches the
  * program on.
+ *
+ * `part` shows one group of fields. Saving still writes the whole row: the
+ * hidden fields go back exactly as they were loaded.
  */
-export function WorkoutSettingsForm({ setup = false }: { setup?: boolean }) {
+export function WorkoutSettingsForm({ setup = false, part = 'all' }: { setup?: boolean; part?: SettingsPart }) {
   const { t, language } = useI18n()
   const { today } = useApp()
   const { settings, save } = useWorkouts()
@@ -34,6 +44,7 @@ export function WorkoutSettingsForm({ setup = false }: { setup?: boolean }) {
   const [busy, setBusy] = useState(false)
   const [tried, setTried] = useState(false)
 
+  const shows = (group: Exclude<SettingsPart, 'all'>) => part === 'all' || part === group
   const problem = settingsProblem({ program_start: programStart, goal_date: goalDate, training_days: trainingDays })
 
   function toggleDay(day: number) {
@@ -70,9 +81,9 @@ export function WorkoutSettingsForm({ setup = false }: { setup?: boolean }) {
 
   return (
     <form className="card workout-settings" noValidate onSubmit={(event) => void submit(event)}>
-      <p className="muted">{t.workouts.settings.intro}</p>
+      {shows('program') && <p className="muted">{t.workouts.settings.intro}</p>}
 
-      {!setup && (
+      {!setup && shows('program') && (
         <button
           type="button"
           className={enabled ? 'toggle-row toggle-row-on' : 'toggle-row'}
@@ -84,49 +95,61 @@ export function WorkoutSettingsForm({ setup = false }: { setup?: boolean }) {
         </button>
       )}
 
-      <label className="field">
-        <span>{t.workouts.settings.start}</span>
-        <input type="date" value={programStart} onChange={(event) => setProgramStart(event.target.value)} required />
-      </label>
+      {shows('program') && (
+        <>
+          <label className="field">
+            <span>{t.workouts.settings.start}</span>
+            <input type="date" value={programStart} onChange={(event) => setProgramStart(event.target.value)} required />
+          </label>
 
-      <label className="field">
-        <span>{t.workouts.settings.goal}</span>
-        <input type="date" value={goalDate} min={programStart} onChange={(event) => setGoalDate(event.target.value)} required />
-      </label>
+          <label className="field">
+            <span>{t.workouts.settings.goal}</span>
+            <input type="date" value={goalDate} min={programStart} onChange={(event) => setGoalDate(event.target.value)} required />
+          </label>
 
-      <fieldset className="field">
-        <legend>{t.workouts.settings.days}</legend>
-        <div className="weekday-row">
-          {[0, 1, 2, 3, 4, 5, 6].map((day) => (
-            <button
-              key={day}
-              type="button"
-              className={trainingDays.includes(day) ? 'weekday weekday-active workout-weekday' : 'weekday workout-weekday'}
-              aria-pressed={trainingDays.includes(day)}
-              onClick={() => toggleDay(day)}
-            >
-              {weekdayShort(day, language)}
-            </button>
-          ))}
-        </div>
-      </fieldset>
+          <fieldset className="field">
+            <legend>{t.workouts.settings.days}</legend>
+            <div className="weekday-row">
+              {[0, 1, 2, 3, 4, 5, 6].map((day) => (
+                <button
+                  key={day}
+                  type="button"
+                  className={trainingDays.includes(day) ? 'weekday weekday-active workout-weekday' : 'weekday workout-weekday'}
+                  aria-pressed={trainingDays.includes(day)}
+                  onClick={() => toggleDay(day)}
+                >
+                  {weekdayShort(day, language)}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        </>
+      )}
 
-      <label className="field">
-        <span>{t.workouts.settings.reminder}</span>
-        <input type="time" value={reminder} onChange={(event) => setReminder(event.target.value)} />
-      </label>
-      <p className="muted small">{reminder ? t.workouts.settings.reminderHint : t.workouts.settings.noReminder}</p>
+      {shows('reminders') && (
+        <>
+          <label className="field">
+            <span>{part === 'all' ? t.workouts.settings.reminder : t.settings.reminderTime}</span>
+            <input type="time" value={reminder} onChange={(event) => setReminder(event.target.value)} />
+          </label>
+          <p className="muted small">{reminder ? t.workouts.settings.reminderHint : t.workouts.settings.noReminder}</p>
+        </>
+      )}
 
-      <button
-        type="button"
-        className={jumpsCleared ? 'toggle-row toggle-row-on' : 'toggle-row'}
-        aria-pressed={jumpsCleared}
-        onClick={() => setJumpsCleared((on) => !on)}
-      >
-        <span className="toggle-row-box" aria-hidden="true" />
-        <span>{t.workouts.settings.jumps}</span>
-      </button>
-      <p className="muted small">{t.workouts.settings.jumpsHint}</p>
+      {shows('knee') && (
+        <>
+          <button
+            type="button"
+            className={jumpsCleared ? 'toggle-row toggle-row-on' : 'toggle-row'}
+            aria-pressed={jumpsCleared}
+            onClick={() => setJumpsCleared((on) => !on)}
+          >
+            <span className="toggle-row-box" aria-hidden="true" />
+            <span>{t.workouts.settings.jumps}</span>
+          </button>
+          <p className="muted small">{t.workouts.settings.jumpsHint}</p>
+        </>
+      )}
 
       {tried && problem && (
         <p className="error-text" role="alert">

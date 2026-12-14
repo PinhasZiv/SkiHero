@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest'
 import {
   composeWorkoutReminder,
   plannedSession,
+  reminderSchedule,
+  snoozeTarget,
   workoutReminderDue,
   type WorkoutReminderInput,
   type WorkoutReminderSettings,
@@ -192,5 +194,92 @@ describe('send-reminders wiring', () => {
   it('passes this week\'s log in, so a missed session moves the same way as on the screen', () => {
     expect(source).toMatch(/\.select\('user_id, session_on, status'\)/)
     expect(source).toMatch(/workoutReminderDue\(\{[\s\S]{0,600}records:/)
+  })
+})
+
+describe("today's own reminder time (snooze or another time)", () => {
+  const moved = (remindAt: number, sent = false) => ({ remindAt, sent })
+
+  it('goes out once at the chosen time, with the day session', () => {
+    expect(workoutReminderDue(input({ override: moved(at(10, 15)), localMinutes: at(10, 16) }))).toEqual({
+      slot: 'later',
+      session: 'A',
+    })
+    expect(workoutReminderDue(input({ override: moved(at(10, 15), true), localMinutes: at(10, 16) }))).toBeNull()
+  })
+
+  it('replaces the 09:15 and the usual time for the day', () => {
+    // The usual time is 07:30 and 09:15 would go out too, but not today.
+    expect(workoutReminderDue(input({ override: moved(at(12)), localMinutes: at(7, 31) }))).toBeNull()
+    expect(workoutReminderDue(input({ override: moved(at(12)), localMinutes: at(9, 16) }))).toBeNull()
+  })
+
+  it('still leaves the evening reminder when the chosen time is early enough', () => {
+    expect(workoutReminderDue(input({ override: moved(at(12), true), localMinutes: at(20, 1) }))).toEqual({
+      slot: 'evening',
+      session: 'A',
+    })
+    // 19:00 leaves less than two hours, so 20:00 would arrive right after it.
+    expect(workoutReminderDue(input({ override: moved(at(19), true), localMinutes: at(20, 1) }))).toBeNull()
+  })
+
+  it('sends nothing once the day is logged, or on a rest day', () => {
+    expect(workoutReminderDue(input({ override: moved(at(10)), localMinutes: at(10, 1), logged: true }))).toBeNull()
+    // 2026-12-18 is a Friday: a rest day once the week's sessions are done.
+    const week = ['2026-12-13', '2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17'].map((date) => ({
+      date,
+      status: 'done' as const,
+    }))
+    expect(
+      workoutReminderDue(input({ override: moved(at(10)), localMinutes: at(10, 1), localDate: '2026-12-18', records: week })),
+    ).toBeNull()
+  })
+
+  it('without one, the day goes exactly as before', () => {
+    expect(workoutReminderDue(input({ override: null }))).toEqual({ slot: 'start', session: 'A' })
+  })
+})
+
+describe('reminderSchedule', () => {
+  it('lists the usual time, 09:15 and 20:00', () => {
+    expect(reminderSchedule({ reminder_hour: 14, reminder_minute: 0 })).toEqual([
+      { slot: 'start', at: at(14) },
+      { slot: 'fixed', at: at(9, 15) },
+      { slot: 'evening', at: at(20) },
+    ])
+  })
+
+  it('leaves out 09:15 near the usual time, and 20:00 after a late one', () => {
+    expect(reminderSchedule({ reminder_hour: 9, reminder_minute: 0 }).map((r) => r.slot)).toEqual(['start', 'evening'])
+    expect(reminderSchedule({ reminder_hour: 19, reminder_minute: 0 }).map((r) => r.slot)).toEqual(['start', 'fixed'])
+    expect(reminderSchedule({ reminder_hour: null, reminder_minute: 0 }).map((r) => r.slot)).toEqual(['fixed', 'evening'])
+  })
+
+  it("puts today's own time in place of the others", () => {
+    expect(reminderSchedule({ reminder_hour: 14, reminder_minute: 0 }, { remindAt: at(16, 30) })).toEqual([
+      { slot: 'later', at: at(16, 30) },
+      { slot: 'evening', at: at(20) },
+    ])
+    expect(reminderSchedule({ reminder_hour: 14, reminder_minute: 0 }, { remindAt: at(21) })).toEqual([
+      { slot: 'later', at: at(21) },
+    ])
+  })
+})
+
+describe('snoozeTarget', () => {
+  it('moves the reminder later within the day', () => {
+    expect(snoozeTarget(at(9, 15), 60)).toBe(at(10, 15))
+    expect(snoozeTarget(at(22, 59), 60)).toBe(at(23, 59))
+  })
+
+  it('refuses to run past midnight', () => {
+    expect(snoozeTarget(at(23, 30), 60)).toBeNull()
+  })
+})
+
+describe('composeWorkoutReminder for a moved reminder', () => {
+  it('reads like the day reminder', () => {
+    expect(composeWorkoutReminder({ slot: 'later', session: 'B' }, 'he').title).toBe('האימון של היום: אימון כוח B')
+    expect(composeWorkoutReminder({ slot: 'later', session: 'B' }, 'en').title).toBe("Today's session: Strength B")
   })
 })
