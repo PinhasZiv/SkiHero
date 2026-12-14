@@ -30,13 +30,17 @@ export function kneeSummary(session: WorkoutSession): KneeSummary | null {
 }
 
 /** The exercises done, in the person's language, in the order they were logged. */
-export function doneExercises(logs: readonly ExerciseLog[], language: Language): { name: string; sets: number }[] {
+export function doneExercises(
+  logs: readonly ExerciseLog[],
+  language: Language,
+): { name: string; sets: number; load: number | null }[] {
   return logs
     .filter((log) => log.sets_done > 0)
     .map((log) => ({
       // An id the app no longer knows still shows, as itself.
       name: EXERCISES[log.exercise_id as ExerciseId]?.name[language] ?? log.exercise_id,
       sets: log.sets_done,
+      load: log.load_kg === null ? null : Number(log.load_kg),
     }))
 }
 

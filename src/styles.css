@@ -702,3 +702,22 @@ text.anim-limit { fill: var(--gold); font-size: 5px; font-weight: 700; }
 /* Settings: the rows under a heading for each group. */
 .settings-group + .settings-group { margin-top: 20px; }
 .settings-group-title { margin: 0 4px 8px; font-size: 0.95rem; color: var(--text-muted); font-weight: 600; }
+
+/* Knee trend, readiness, summary */
+.workout-trend { margin: 8px 0; }
+.workout-trend-chart { width: 100%; max-width: 420px; height: auto; display: block; }
+.trend-grid { stroke: var(--text-muted); stroke-opacity: 0.25; stroke-width: 1; }
+.trend-limit { stroke: var(--late-strong); stroke-dasharray: 4 3; stroke-width: 1; }
+.trend-tick { fill: var(--text-muted); font-size: 10px; }
+.trend-bar { fill: var(--text-muted); }
+.trend-bar-warn { fill: var(--late-strong); }
+.workout-trend-empty { color: var(--text-muted); margin: 4px 0; }
+.workout-ready { margin: 8px 0; }
+.workout-ready-yes { border-inline-start: 4px solid currentColor; }
+.workout-share { margin: 4px 0 8px; }
+
+/* Set timer and weight log */
+.set-timer, .weight-log { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+.set-timer-clock { display: flex; align-items: baseline; gap: 8px; }
+.set-timer-seconds { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.weight-log input, .weight-log select { max-width: 10rem; }

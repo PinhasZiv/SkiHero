@@ -150,14 +150,18 @@ export function finishStatus(ticked: number, total: number): Exclude<WorkoutStat
 }
 
 /** The log rows for the ticked exercises: all of each one's sets. */
-export function logsFor(items: readonly WorkoutItem[], ticked: ReadonlySet<string>): ExerciseLog[] {
+export function logsFor(
+  items: readonly WorkoutItem[],
+  ticked: ReadonlySet<string>,
+  loads: Readonly<Record<string, { load: number; repsInReserve: number | null }>> = {},
+): ExerciseLog[] {
   return items
     .filter((item) => ticked.has(item.prescription.exercise))
     .map((item) => ({
       exercise_id: item.prescription.exercise,
       sets_done: setsOf(item.prescription.dose),
-      load_kg: null,
-      reps_in_reserve: null,
+      load_kg: loads[item.prescription.exercise]?.load ?? null,
+      reps_in_reserve: loads[item.prescription.exercise]?.repsInReserve ?? null,
     }))
 }
 

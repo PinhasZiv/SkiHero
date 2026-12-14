@@ -187,10 +187,22 @@ describe('demo videos and home alternatives', () => {
   })
 
   it('has a demo or an at-home version for nearly every exercise', () => {
-    // Only the bike and the ski stance go without a demo: the bike needs
-    // none and the ski stance is written out step by step.
+    // The bike, the direction drill and the ski stance go without a demo:
+    // each is written out step by step.
     const withoutDemo = all.filter((exercise) => !exercise.demo).map((exercise) => exercise.id).sort()
-    expect(withoutDemo).toEqual(['bike_intervals', 'bike_warmup', 'cod_drill', 'ski_stance_shifts', 'supported_lunge'])
+    expect(withoutDemo).toEqual(['bike_intervals', 'bike_warmup', 'cod_drill', 'ski_stance_shifts'])
+  })
+
+  it('gives each exercise its own demo, apart from the step-down pair', () => {
+    // The 2026-12 audit checked every video's title against its exercise.
+    expect(EXERCISES.supported_lunge.demo).toMatch(/vUikQQsXCbg$/)
+    const shared = all.filter((exercise) => exercise.demo && all.some((other) => other.id !== exercise.id && other.demo === exercise.demo))
+    expect(shared.map((exercise) => exercise.id).sort()).toEqual(['alternating_step_down', 'step_down'])
+  })
+
+  it('warns where a demo goes deeper than the knee allows', () => {
+    expect(EXERCISES.wall_sit.limit?.he).toMatch(/פחות עמוק מבסרטון/)
+    expect(EXERCISES.skater_step.cues.map((cue) => cue.en).join(' ')).toMatch(/as in the video/)
   })
 
   it('offers a home version for every exercise that needs gym equipment', () => {
@@ -210,6 +222,16 @@ describe('demo videos and home alternatives', () => {
       if (!exercise.atHome) continue
       expect(exercise.needsJumpClearance).toBe(false)
       expect(exercise.atHome.how.en).not.toMatch(/jump|\bhop/i)
+    }
+  })
+})
+
+describe('trunk exercises', () => {
+  it('say they work the trunk, not the arms, since their videos show arms', () => {
+    for (const id of ['plank', 'side_plank', 'pallof_press'] as const) {
+      const how = EXERCISES[id].how
+      expect(how.he).toMatch(/לא לידיים/)
+      expect(how.en).toMatch(/not an arm one/)
     }
   })
 })

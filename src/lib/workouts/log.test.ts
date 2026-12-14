@@ -45,10 +45,15 @@ describe('doneExercises', () => {
       { exercise_id: 'bike_warmup', sets_done: 0, load_kg: null, reps_in_reserve: null },
     ]
     expect(doneExercises(logs, 'he')).toEqual([
-      { name: 'אופניים נייחים', sets: 1 },
-      { name: 'bike_warmup_x', sets: 2 },
+      { name: 'אופניים נייחים', sets: 1, load: null },
+      { name: 'bike_warmup_x', sets: 2, load: null },
     ])
-    expect(doneExercises(logs.slice(0, 1), 'en')).toEqual([{ name: 'Stationary bike', sets: 1 }])
+    expect(doneExercises(logs.slice(0, 1), 'en')).toEqual([{ name: 'Stationary bike', sets: 1, load: null }])
+  })
+
+  it('carries the weight that was logged', () => {
+    const logs = [{ exercise_id: 'box_squat', sets_done: 3, load_kg: 12.5, reps_in_reserve: 2 }]
+    expect(doneExercises(logs, 'he')).toEqual([{ name: 'סקוואט לספסל', sets: 3, load: 12.5 }])
   })
 })
 

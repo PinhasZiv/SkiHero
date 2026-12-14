@@ -8,6 +8,8 @@
 // literal types here would force the English dictionary to contain these
 // exact strings. Without it, English is only required to match the shape.
 
+import type { PhysioSummary } from '../workouts/insights'
+
 export const he = {
   // The product name stays in Latin letters in Hebrew too.
   appName: 'SkiHero',
@@ -188,6 +190,26 @@ export const he = {
       removeLink: 'הסרת הקישור',
       badLink: 'הקישור צריך להתחיל ב-https://',
       linkSaved: 'הקישור נשמר',
+      timerTitle: 'טיימר',
+      setOf: (set: number, sets: number) => `סט ${set} מתוך ${sets}`,
+      startHold: (seconds: number) => `התחלת החזקה של ${seconds} שניות`,
+      startRest: 'התחלת מנוחה',
+      holding: 'מחזיקים',
+      resting: 'מנוחה',
+      stop: 'עצירה',
+      allSets: 'כל הסטים נגמרו. כל הכבוד!',
+      restart: 'מההתחלה',
+      timeLeft: (seconds: number) => `נשארו ${seconds} שניות`,
+      weightTitle: 'משקל',
+      weightLabel: 'משקל בק״ג',
+      rirLabel: 'כמה חזרות טובות עוד יכולת לעשות בסט האחרון?',
+      rirNone: 'לא נבחר',
+      lastTime: (load: number, date: string) => `בפעם הקודמת: ${load} ק״ג (${date})`,
+      suggest: (load: number, more: boolean) =>
+        more ? `הצעה להיום: ${load} ק״ג, כי בפעם הקודמת נשארו לפחות 2 חזרות.` : `הצעה להיום: שוב ${load} ק״ג.`,
+      saveWeight: 'שמירת המשקל',
+      weightSaved: 'המשקל נשמר. הוא יירשם עם האימון כשמסיימים.',
+      badWeight: 'המשקל צריך להיות מספר בין 0 ל-500.',
       close: 'סגירה',
     },
     log: {
@@ -202,9 +224,37 @@ export const he = {
       note: (text: string) => `הערה: ${text}`,
       exercises: (n: number) => `תרגילים שנעשו (${n})`,
       sets: (n: number) => (n === 1 ? '' : `${n} סטים`),
+      load: (kg: number) => `${kg} ק״ג`,
       noExercises: 'לא סומנו תרגילים.',
       skippedDay: 'דילוג, בלי בדיקת ברך.',
       loadFailed: 'לא הצלחתי לטעון את היומן.',
+      trendTitle: 'כאב בברך באימונים',
+      trendAria: (count: number, warnings: number) =>
+        `גרף כאב הברך של ${count} בדיקות ברך מהחודשיים האחרונים${warnings > 0 ? `, ${warnings} מהן עם סימן אזהרה` : ''}`,
+      trendLegend: 'כל עמודה היא בדיקת ברך אחת, מ-0 עד 10. עמודה כתומה היא יום עם סימן אזהרה. הקו המקווקו הוא כאב 3.',
+      trendEmpty: 'הגרף יופיע אחרי שתי בדיקות ברך לפחות.',
+      readyTitle: 'נראה שהשלב הנוכחי עובר טוב',
+      readyBody: (sessions: number) =>
+        `${sessions} אימונים בשבועיים האחרונים, כאב של 2 לכל היותר ובלי סימני אזהרה. אפשר לעבור על רשימת הבדיקות של המעבר לשלב הבא בלשונית התוכנית. ההחלטה שלך ושל הפיזיותרפיסט.`,
+      notYetTitle: 'לקראת השלב הבא',
+      notYetBody: (sessions: number, need: number, daysInPhase: number, needDays: number) =>
+        `${sessions} מתוך ${need} אימונים בשבועיים האחרונים · יום ${daysInPhase} בשלב (לפחות ${needDays}). צריך גם כאב של 2 לכל היותר ובלי סימני אזהרה.`,
+      share: 'שיתוף סיכום לפיזיותרפיסט',
+      copied: 'הסיכום הועתק. אפשר להדביק אותו בהודעה לפיזיותרפיסט.',
+      shareFailed: 'לא הצלחתי להעתיק את הסיכום.',
+      summaryTitle: 'סיכום אימוני שיקום הברך',
+      summaryText: (s: PhysioSummary, date: (iso: string) => string) =>
+        [
+          `סיכום אימוני שיקום הברך, ${date(s.from)} עד ${date(s.to)} (שלב ${s.phase})`,
+          `אימונים: ${s.done} מלאים, ${s.partial} חלקיים, ${s.skipped} דילוגים`,
+          s.checks > 0
+            ? `כאב אחרי אימון: ממוצע ${s.avgPain} מתוך 10, הכי גבוה ${s.maxPain} (${s.checks} בדיקות)`
+            : 'לא נרשמו בדיקות ברך',
+          `נפיחות חדשה: ${s.swellingDays} ימים · בריחה של הברך: ${s.gaveWayDays} ימים`,
+          s.warningDays.length > 0 ? `ימים עם סימן אזהרה: ${s.warningDays.map(date).join(', ')}` : 'בלי ימים עם סימן אזהרה',
+          ...(s.loads.length > 0 ? ['משקלים אחרונים:', ...s.loads.map((l) => `- ${l.name}: ${l.load} ק״ג (${date(l.date)})`)] : []),
+          ...(s.notes.length > 0 ? ['הערות:', ...s.notes.map((n) => `- ${date(n.date)}: ${n.text}`)] : []),
+        ].join('\n'),
     },
     closed: {
       reopen: 'פתיחה מחדש לעריכה',
