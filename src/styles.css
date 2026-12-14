@@ -676,3 +676,32 @@ circle.anim-prop { fill: none; }
 line.anim-limit { stroke: var(--gold); stroke-width: 1; stroke-dasharray: 2 1.6; }
 text.anim-limit { fill: var(--gold); font-size: 5px; font-weight: 700; }
 
+
+/* Today's reminder line under the session, and its sheet. */
+.today-reminder { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.today-reminder-text { flex: 1; margin: 0; min-width: 12rem; }
+.reminder-choices { display: flex; flex-direction: column; gap: 8px; }
+
+/* One logged day: the knee check and the exercises done. */
+.logged-day { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.logged-day-title { margin: 8px 0 0; font-size: 0.95rem; }
+.logged-day-knee { margin: 0; }
+.logged-day-list { margin: 0; padding-inline-start: 1.2rem; display: flex; flex-direction: column; gap: 4px; }
+
+/* The training log. */
+.workout-log-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.workout-log-day summary {
+  display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline;
+  cursor: pointer; min-height: 44px; padding: 4px 0;
+}
+.workout-log-date { font-weight: 600; }
+.workout-log-pain { margin-inline-start: auto; }
+.workout-log-warn { color: var(--late-strong); font-weight: 600; }
+
+/* Today's session once it is closed. */
+.day-closed { display: flex; flex-direction: column; gap: 8px; }
+.day-closed .workout-title { margin: 0; }
+
+/* Settings: the rows under a heading for each group. */
+.settings-group + .settings-group { margin-top: 20px; }
+.settings-group-title { margin: 0 4px 8px; font-size: 0.95rem; color: var(--text-muted); font-weight: 600; }

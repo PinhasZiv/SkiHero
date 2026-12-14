@@ -3,6 +3,7 @@
 // returns nothing but the signed-in person's own rows.
 
 import { supabase } from '../supabase'
+import { groupLog, type LogDay } from './log'
 import type { DayRecord } from './schedule'
 import type { ExerciseLog, WorkoutSession, WorkoutSettings } from './today'
 
@@ -118,4 +119,51 @@ export async function setVideoLink(userId: string, exerciseId: string, url: stri
 export async function removeVideoLink(exerciseId: string): Promise<void> {
   const { error } = await supabase.from('workout_video_links').delete().eq('exercise_id', exerciseId)
   if (error) throw error
+}
+
+/** The time picked for `date` only (a snooze, or another time), in minutes since midnight. */
+export async function fetchReminderOverride(date: string): Promise<number | null> {
+  const { data, error } = await supabase.from('workout_reminder_overrides').select('remind_at').eq('local_date', date)
+  if (error) throw error
+  const row = (data ?? [])[0] as { remind_at: number } | undefined
+  return row?.remind_at ?? null
+}
+
+/** Moves `date`'s reminder to `remindAt`. A new time can go out even if an earlier one did. */
+export async function setReminderOverride(userId: string, date: string, remindAt: number): Promise<void> {
+  const { error } = await supabase.from('workout_reminder_overrides').upsert({
+    user_id: userId,
+    local_date: date,
+    remind_at: remindAt,
+    sent_at: null,
+    updated_at: new Date().toISOString(),
+  })
+  if (error) throw error
+}
+
+/** Back to the usual reminder times for `date`. */
+export async function clearReminderOverride(date: string): Promise<void> {
+  const { error } = await supabase.from('workout_reminder_overrides').delete().eq('local_date', date)
+  if (error) throw error
+}
+
+/** Every logged day from `from` to `to` (both included), newest first, with its exercises. */
+export async function fetchLog(from: string, to: string): Promise<LogDay[]> {
+  const { data, error } = await supabase
+    .from('workout_sessions')
+    .select('*')
+    .gte('session_on', from)
+    .lte('session_on', to)
+  if (error) throw error
+  const sessions = (data ?? []) as WorkoutSession[]
+  if (sessions.length === 0) return []
+  const logs = await supabase
+    .from('workout_exercise_logs')
+    .select('session_id, exercise_id, sets_done, load_kg, reps_in_reserve')
+    .in(
+      'session_id',
+      sessions.map((session) => session.id),
+    )
+  if (logs.error) throw logs.error
+  return groupLog(sessions, (logs.data ?? []) as (ExerciseLog & { session_id: string })[])
 }

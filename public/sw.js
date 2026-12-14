@@ -1,10 +1,13 @@
 /* SkiHero service worker.
  *
- * Two jobs:
+ * Three jobs:
  *   1. Receive push messages (the workout reminders) while the app is closed
  *      and show the notification.
  *   2. Open (or focus) the app where that notification points - today's
  *      workout - when it is tapped.
+ *   3. The reminder's two buttons: "snooze" moves today's reminder an hour on
+ *      without opening the app, and "another time" opens the app at the
+ *      picker for today's time.
  *
  * Caching is deliberately modest. The app is useless without the network
  * anyway, so the cache exists to make a warm start instant, not to fake an
@@ -25,8 +28,13 @@ const META_KEY = `${SCOPE_PATH}__skihero_meta__`
 // never went through that path, so it needs its own tiny lookup by the same
 // `lang` field.
 const ACTION_LABELS = {
-  he: { open: 'לאימון של היום' },
-  en: { open: "Open today's workout" },
+  he: { open: 'לאימון של היום', snooze: 'נודניק לשעה', other: 'שעה אחרת היום' },
+  en: { open: "Open today's workout", snooze: 'Snooze 1 hour', other: 'Another time today' },
+}
+// What the tray says once a snooze went through, with the time it moved to.
+const SNOOZED = {
+  he: (time) => ({ title: `התזכורת תחזור ב-${time}`, body: 'אפשר לשנות את השעה במסך האימון.' }),
+  en: (time) => ({ title: `Reminder moved to ${time}`, body: 'You can change the time on the training screen.' }),
 }
 const FALLBACK_TITLE = { he: 'הגיע הזמן לאימון', en: 'Time for your workout' }
 
@@ -136,6 +144,17 @@ function notificationUrl(payload) {
   return query ? `${SCOPE_PATH}?${query}` : SCOPE_PATH
 }
 
+/** The training screen with the picker for today's reminder time open. */
+const PICK_TIME_URL = `${SCOPE_PATH}?tab=workouts&reminder=today`
+
+/** A snooze the server can act on: its address and the signed token. */
+function snoozeOf(payload) {
+  const snooze = payload.snooze
+  if (!snooze || typeof snooze.url !== 'string' || typeof snooze.token !== 'string') return null
+  if (!snooze.url.startsWith('https://')) return null
+  return { url: snooze.url, token: snooze.token, minutes: Number(snooze.minutes) || 60 }
+}
+
 self.addEventListener('push', (event) => {
   let payload = {}
   try {
@@ -146,6 +165,7 @@ self.addEventListener('push', (event) => {
 
   const lang = payload.lang === 'en' ? 'en' : 'he'
   const labels = ACTION_LABELS[lang]
+  const snooze = snoozeOf(payload)
   const options = {
     body: payload.body || '',
     // The interface is Hebrew by default, so the notification is laid out
@@ -159,8 +179,15 @@ self.addEventListener('push', (event) => {
     icon: `${SCOPE_PATH}icons/icon-192.png`,
     badge: `${SCOPE_PATH}icons/badge-96.png`,
     vibrate: [120, 60, 120],
-    data: { url: notificationUrl(payload) },
-    actions: [{ action: 'open', title: labels.open }],
+    data: { url: notificationUrl(payload), lang, snooze },
+    // Tapping the notification itself already opens today's workout, so the
+    // buttons are for moving the reminder when the server allows it.
+    actions: snooze
+      ? [
+          { action: 'snooze', title: labels.snooze },
+          { action: 'reschedule', title: labels.other },
+        ]
+      : [{ action: 'open', title: labels.open }],
   }
 
   event.waitUntil(self.registration.showNotification(payload.title || FALLBACK_TITLE[lang], options))
@@ -168,9 +195,52 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  const target = (event.notification.data && event.notification.data.url) || SCOPE_PATH
-  event.waitUntil(openApp(new URL(target, self.location.origin).href))
+  const data = event.notification.data || {}
+  const absolute = (path) => new URL(path, self.location.origin).href
+
+  if (event.action === 'snooze' && data.snooze) {
+    event.waitUntil(snoozeReminder(data, event.notification.tag))
+    return
+  }
+  if (event.action === 'reschedule') {
+    event.waitUntil(openApp(absolute(PICK_TIME_URL)))
+    return
+  }
+  event.waitUntil(openApp(absolute(data.url || SCOPE_PATH)))
 })
+
+/**
+ * Moves today's reminder on without opening the app, and says so in the tray
+ * (quietly, in the reminder's place). When the server cannot be reached or
+ * refuses, the app opens at the time picker instead, so the tap is never
+ * lost.
+ */
+async function snoozeReminder(data, tag) {
+  const lang = data.lang === 'en' ? 'en' : 'he'
+  try {
+    const response = await fetch(data.snooze.url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: data.snooze.token, minutes: data.snooze.minutes }),
+    })
+    if (!response.ok) throw new Error(`snooze refused: ${response.status}`)
+    const result = await response.json()
+    const { title, body } = SNOOZED[lang](result.remindAt)
+    await self.registration.showNotification(title, {
+      body,
+      lang,
+      dir: lang === 'he' ? 'rtl' : 'ltr',
+      tag: tag || 'skihero',
+      silent: true,
+      icon: `${SCOPE_PATH}icons/icon-192.png`,
+      badge: `${SCOPE_PATH}icons/badge-96.png`,
+      data: { url: notificationUrl({ tab: 'workouts' }), lang },
+    })
+  } catch {
+    // The tap gave this worker one window interaction; it is still unspent.
+    await openApp(new URL(PICK_TIME_URL, self.location.origin).href)
+  }
+}
 
 // How long a window gets to answer focus() before the tap opens a fresh one.
 const FOCUS_TIMEOUT_MS = 1500

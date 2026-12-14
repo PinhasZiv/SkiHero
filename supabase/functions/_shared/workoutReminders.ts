@@ -9,6 +9,14 @@
 //     partial or skipped all count), and only when their own time, if they
 //     picked one, is early enough to leave the evening one room to mean
 //     something.
+// The person can also move today's reminder - snooze it from the
+// notification, or pick another time in the app. That choice is one row in
+// workout_reminder_overrides for the day, and while it stands:
+//   - 'later' goes out once at the chosen time, instead of 'fixed' and
+//     'start' (the person has said when they want it today);
+//   - 'evening' still goes out at 20:00 if nothing is logged, with the same
+//     two-hour room as above, now measured from the chosen time.
+// A new time for the same day replaces the old one, and can go out again.
 // Once anything is logged for the day, nothing more goes out. A rest day or a
 // day outside the program gets nothing. A session missed earlier in the week
 // moves to the next free day, the same way the screen shows it. Pure
@@ -18,7 +26,7 @@
 import type { Language } from './messages.ts'
 import { WEEK_SHAPES, planWeekWithHistory, type DayRecord, type Phase, type SessionKind } from './workoutSchedule.ts'
 
-export type WorkoutReminderSlot = 'fixed' | 'start' | 'evening'
+export type WorkoutReminderSlot = 'fixed' | 'start' | 'evening' | 'later'
 
 /** 09:15 on the person's own clock. */
 export const FIXED_MINUTES = 9 * 60 + 15
@@ -39,6 +47,26 @@ export interface WorkoutReminderSettings {
   training_days: readonly number[]
 }
 
+/** Today's own time, picked by the person for this day only. */
+export interface ReminderOverride {
+  /** Minutes since midnight on their own clock. */
+  remindAt: number
+  /** The reminder at that time already went out. */
+  sent: boolean
+}
+
+/** One reminder of the day and when it goes out, in minutes since midnight. */
+export interface ScheduledReminder {
+  slot: WorkoutReminderSlot
+  at: number
+}
+
+/** How far the notification's snooze button moves the reminder. */
+export const SNOOZE_MINUTES = 60
+
+/** The latest time a day's own reminder can be moved to: 23:59. */
+export const LAST_MINUTE = 23 * 60 + 59
+
 export interface WorkoutReminderInput {
   settings: WorkoutReminderSettings
   /** Their climbing days around `localDate` (the whole week is enough). */
@@ -52,6 +80,8 @@ export interface WorkoutReminderInput {
   localMinutes: number
   /** How long after a slot's time it may still go out (cron jitter). */
   windowMinutes: number
+  /** A time the person picked for this day only, if any. */
+  override?: ReminderOverride | null
 }
 
 export interface WorkoutReminder {
@@ -94,6 +124,31 @@ export function plannedSession(
   return week.days.find((day) => day.date === localDate)?.session ?? null
 }
 
+/**
+ * The day's reminders, in the order they are checked: the person's own time
+ * for the day (or their usual time) first, then 09:15, then the evening one.
+ * The same list the app shows under "today's reminders", so the screen and the
+ * server cannot disagree about what goes out.
+ */
+export function reminderSchedule(
+  settings: Pick<WorkoutReminderSettings, 'reminder_hour' | 'reminder_minute'>,
+  override: Pick<ReminderOverride, 'remindAt'> | null = null,
+): ScheduledReminder[] {
+  if (override) {
+    const list: ScheduledReminder[] = [{ slot: 'later', at: override.remindAt }]
+    if (override.remindAt <= EVENING_MINUTES - EVENING_GAP_MINUTES) list.push({ slot: 'evening', at: EVENING_MINUTES })
+    return list
+  }
+  const start = settings.reminder_hour === null ? null : settings.reminder_hour * 60 + settings.reminder_minute
+  const list: ScheduledReminder[] = []
+  if (start !== null) list.push({ slot: 'start', at: start })
+  const fixedClash = start !== null && Math.abs(start - FIXED_MINUTES) < FIXED_GAP_MINUTES
+  if (!fixedClash) list.push({ slot: 'fixed', at: FIXED_MINUTES })
+  const eveningRoom = start === null || start <= EVENING_MINUTES - EVENING_GAP_MINUTES
+  if (eveningRoom) list.push({ slot: 'evening', at: EVENING_MINUTES })
+  return list
+}
+
 /** Which reminder, if any, is due for this person right now. One at most per run. */
 export function workoutReminderDue(input: WorkoutReminderInput): WorkoutReminder | null {
   const { settings } = input
@@ -101,15 +156,22 @@ export function workoutReminderDue(input: WorkoutReminderInput): WorkoutReminder
   const session = plannedSession(settings, input.climbDates, input.localDate, input.records)
   if (!session) return null
 
-  const start = settings.reminder_hour === null ? null : settings.reminder_hour * 60 + settings.reminder_minute
-  if (start !== null && inWindow(input.localMinutes, start, input.windowMinutes)) return { slot: 'start', session }
-  const fixedClash = start !== null && Math.abs(start - FIXED_MINUTES) < FIXED_GAP_MINUTES
-  if (!fixedClash && inWindow(input.localMinutes, FIXED_MINUTES, input.windowMinutes)) return { slot: 'fixed', session }
-  const eveningRoom = start === null || start <= EVENING_MINUTES - EVENING_GAP_MINUTES
-  if (eveningRoom && inWindow(input.localMinutes, EVENING_MINUTES, input.windowMinutes)) {
-    return { slot: 'evening', session }
+  const override = input.override ?? null
+  for (const item of reminderSchedule(settings, override)) {
+    // The day's own time goes out once; a new time clears `sent` again.
+    if (item.slot === 'later' && override?.sent) continue
+    if (inWindow(input.localMinutes, item.at, input.windowMinutes)) return { slot: item.slot, session }
   }
   return null
+}
+
+/**
+ * The time a snooze of `minutes` from now lands on, or null when it would
+ * run past the end of the day - a reminder is only ever moved within the day.
+ */
+export function snoozeTarget(localMinutes: number, minutes: number): number | null {
+  const at = localMinutes + minutes
+  return at > LAST_MINUTE ? null : at
 }
 
 const KIND_NAMES: Record<Language, Record<SessionKind, string>> = {
@@ -120,7 +182,7 @@ const KIND_NAMES: Record<Language, Record<SessionKind, string>> = {
 /** The two lines of a workout reminder. */
 export function composeWorkoutReminder(reminder: WorkoutReminder, language: Language): { title: string; body: string } {
   const kind = KIND_NAMES[language][reminder.session]
-  if (reminder.slot === 'start' || reminder.slot === 'fixed') {
+  if (reminder.slot !== 'evening') {
     return language === 'he'
       ? { title: `האימון של היום: ${kind}`, body: 'כחצי שעה. לחיצה פותחת את רשימת התרגילים.' }
       : { title: `Today's session: ${kind}`, body: 'About half an hour. Tap to open the exercise list.' }

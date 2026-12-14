@@ -27,6 +27,8 @@ export interface FakeDb {
   workoutSessions?: FakeWorkoutSession[]
   workoutLogs?: FakeExerciseLog[]
   workoutVideos?: Record<string, string>
+  /** Today's moved reminder, by local date: minutes since midnight. */
+  reminderOverrides?: Record<string, number>
   /** Every Edge Function call this session made, by name, in call order. */
   functionCalls: string[]
 }
@@ -146,7 +148,8 @@ export async function installSupabaseMock(page: Page, db: FakeDb): Promise<void>
     if (table === 'workout_sessions') {
       db.workoutSessions ??= []
       if (method === 'GET') {
-        // fetchSession(): ?session_on=eq.<date>; fetchDayRecords(): gte and lt.
+        // fetchSession(): ?session_on=eq.<date>; fetchDayRecords(): gte and lt;
+        // fetchLog(): gte and lte.
         const filters = url.searchParams.getAll('session_on')
         const keep = (day: string) =>
           filters.every((filter) => {
@@ -154,6 +157,7 @@ export async function installSupabaseMock(page: Page, db: FakeDb): Promise<void>
             if (op === 'eq') return day === value
             if (op === 'gte') return day >= value
             if (op === 'lt') return day < value
+            if (op === 'lte') return day <= value
             return true
           })
         return json(route, db.workoutSessions.filter((row) => keep(row.session_on)))
@@ -171,8 +175,10 @@ export async function installSupabaseMock(page: Page, db: FakeDb): Promise<void>
     if (table === 'workout_exercise_logs') {
       db.workoutLogs ??= []
       if (method === 'GET') {
-        const sessionId = eqValue(url, 'session_id')
-        return json(route, db.workoutLogs.filter((row) => row.session_id === sessionId))
+        // fetchSession(): ?session_id=eq.<id>; fetchLog(): ?session_id=in.(<ids>).
+        const raw = url.searchParams.get('session_id') ?? ''
+        const ids = raw.startsWith('in.(') ? raw.slice(4, -1).split(',').map((id) => id.replace(/^"|"$/g, '')) : [raw.slice(3)]
+        return json(route, db.workoutLogs.filter((row) => ids.includes(row.session_id)))
       }
       if (method === 'DELETE') {
         const sessionId = eqValue(url, 'session_id')
@@ -183,6 +189,25 @@ export async function installSupabaseMock(page: Page, db: FakeDb): Promise<void>
         const body = request.postDataJSON() as (FakeExerciseLog & { user_id?: string })[]
         for (const { user_id: _owner, ...row } of Array.isArray(body) ? body : [body]) db.workoutLogs.push(row)
         return json(route, [], 201)
+      }
+    }
+
+    if (table === 'workout_reminder_overrides') {
+      db.reminderOverrides ??= {}
+      if (method === 'GET') {
+        const date = eqValue(url, 'local_date') ?? ''
+        const remindAt = db.reminderOverrides[date]
+        return json(route, remindAt === undefined ? [] : [{ remind_at: remindAt }])
+      }
+      if (method === 'POST') {
+        const body = request.postDataJSON() as { local_date: string; remind_at: number }
+        db.reminderOverrides[body.local_date] = body.remind_at
+        return json(route, [], 201)
+      }
+      if (method === 'DELETE') {
+        const date = eqValue(url, 'local_date')
+        if (date) delete db.reminderOverrides[date]
+        return json(route, [])
       }
     }
 
@@ -224,11 +249,18 @@ function base64Url(value: object): string {
     .replace(/=+$/, '')
 }
 
+/**
+ * How long the fake sign-in lasts. Two days, not the real hour: a test that
+ * sets the page's clock to a fixed time later today must not find the session
+ * expired and be signed out by a refresh the mock does not answer.
+ */
+const SESSION_SECONDS = 2 * 24 * 3600
+
 /** A JWT-shaped (never verified anywhere in this mock) access token. */
 function fakeAccessToken(userId: string): string {
   const now = Math.floor(Date.now() / 1000)
   const header = base64Url({ alg: 'HS256', typ: 'JWT' })
-  const payload = base64Url({ sub: userId, role: 'authenticated', exp: now + 3600 })
+  const payload = base64Url({ sub: userId, role: 'authenticated', exp: now + SESSION_SECONDS })
   return `${header}.${payload}.fake-signature`
 }
 
@@ -241,8 +273,8 @@ export async function seedSession(page: Page, userId: string = FAKE_USER_ID): Pr
   const session = {
     access_token: fakeAccessToken(userId),
     token_type: 'bearer',
-    expires_in: 3600,
-    expires_at: now + 3600,
+    expires_in: SESSION_SECONDS,
+    expires_at: now + SESSION_SECONDS,
     refresh_token: 'fake-refresh-token',
     user: {
       id: userId,

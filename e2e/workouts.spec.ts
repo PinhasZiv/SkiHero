@@ -91,8 +91,8 @@ test('switching the program off in Settings brings the setup form back, and savi
   const db = makeFakeDb({ workoutSettings: settings() })
   await seed(page, db)
   await page.goto('/?tab=settings')
-  await expect(page.getByRole('button', { name: /אימון לסקי/ })).toContainText('פעילה')
-  await page.getByRole('button', { name: /אימון לסקי/ }).click()
+  await expect(page.getByRole('button', { name: /התוכנית/ })).toContainText('פעילה')
+  await page.getByRole('button', { name: /התוכנית/ }).click()
   await page.getByRole('button', { name: 'התוכנית פעילה (מסך האימון והתזכורות)' }).click()
   await page.getByRole('button', { name: 'שמירה' }).click()
   await expect(page.getByText('ההגדרות נשמרו')).toBeVisible()
@@ -134,6 +134,13 @@ test('today lists the session in order, and ticking and the knee check record it
   await sheet.getByRole('button', { name: 'שמירה' }).click()
   await expect(page.getByText('האימון נרשם', { exact: true })).toBeVisible()
   await expect(page.getByText('נרשם אימון חלקי להיום.')).toBeVisible()
+  // The day closes: its summary in place of the list to tick.
+  const closed = page.locator('.day-closed')
+  await expect(closed.getByText('כאב 0 מתוך 10 · בלי נפיחות חדשה · הברך יציבה')).toBeVisible()
+  await expect(closed.getByText('תרגילים שנעשו (2)')).toBeVisible()
+  await expect(closed.getByText('אופניים נייחים')).toBeVisible()
+  await expect(page.locator('.workout-item')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'סיום ובדיקת ברך' })).toHaveCount(0)
 
   expect(db.workoutSessions).toHaveLength(1)
   expect(db.workoutSessions?.[0]).toMatchObject({
@@ -196,7 +203,7 @@ test('finishing with nothing ticked asks for a tick, and skipping records a skip
   expect(db.workoutLogs ?? []).toEqual([])
 })
 
-test('a session logged earlier today comes back ticked', async ({ page }) => {
+test('a session logged earlier today comes back closed, and opens again ticked', async ({ page }) => {
   const db = makeFakeDb({
     ...balanceDay(),
     workoutSessions: [
@@ -207,8 +214,47 @@ test('a session logged earlier today comes back ticked', async ({ page }) => {
   await seed(page, db)
   await page.goto('/?tab=workouts')
   await expect(page.getByText('נרשם אימון חלקי להיום.')).toBeVisible()
+  const closed = page.locator('.day-closed')
+  await expect(closed.getByText('כאב 1 מתוך 10 · בלי נפיחות חדשה · הברך יציבה')).toBeVisible()
+  await expect(closed.getByText('החלקת עקב')).toBeVisible()
+  await expect(closed.getByText('2 סטים')).toBeVisible()
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
+  // No reminder to move once the day is logged.
+  await expect(page.getByRole('button', { name: 'שינוי להיום' })).toHaveCount(0)
+
+  await closed.getByRole('button', { name: 'פתיחה מחדש לעריכה' }).click()
   await expect(page.getByRole('checkbox', { name: /^החלקת עקב/ })).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByText('1 מתוך 9 תרגילים')).toBeVisible()
+
+  // Closing it again changes nothing.
+  await page.getByRole('button', { name: 'סגירה בלי שינוי' }).click()
+  await expect(page.locator('.day-closed')).toBeVisible()
+  expect(db.workoutSessions).toHaveLength(1)
+  expect(db.workoutSessions?.[0]?.status).toBe('partial')
+})
+
+test('a reopened day can be finished again, and the new check-in replaces the old one', async ({ page }) => {
+  const db = makeFakeDb({
+    ...balanceDay(),
+    workoutSessions: [
+      { id: 'ws-1', session_on: appToday(), session_kind: 'D', phase: 1, status: 'partial', pain: 1, new_swelling: false, gave_way: false, note: null },
+    ],
+    workoutLogs: [{ session_id: 'ws-1', exercise_id: 'heel_slide', sets_done: 2, load_kg: null, reps_in_reserve: null }],
+  })
+  await seed(page, db)
+  await page.goto('/?tab=workouts')
+  await page.getByRole('button', { name: 'פתיחה מחדש לעריכה' }).click()
+  await page.getByRole('checkbox', { name: /^אופניים נייחים/ }).click()
+  await page.getByRole('button', { name: 'סיום ובדיקת ברך' }).click()
+  const sheet = page.getByRole('dialog', { name: 'איך הברך אחרי האימון?' })
+  await sheet.getByRole('slider').fill('2')
+  await sheet.getByRole('button', { name: 'שמירה' }).click()
+
+  const closed = page.locator('.day-closed')
+  await expect(closed.getByText('כאב 2 מתוך 10 · בלי נפיחות חדשה · הברך יציבה')).toBeVisible()
+  await expect(closed.getByText('תרגילים שנעשו (2)')).toBeVisible()
+  expect(db.workoutSessions).toHaveLength(1)
+  expect(db.workoutSessions?.[0]?.pain).toBe(2)
 })
 
 test('a climb today turns a strength day into balance and mobility', async ({ page }) => {
@@ -308,6 +354,7 @@ test('a past date shows what was logged that day', async ({ page }) => {
         note: null,
       },
     ],
+    workoutLogs: [{ session_id: 'ws-past', exercise_id: 'single_leg_stance', sets_done: 3, load_kg: null, reps_in_reserve: null }],
   })
   await seed(page, db)
   await page.goto('/?tab=workouts')
@@ -317,6 +364,9 @@ test('a past date shows what was logged that day', async ({ page }) => {
   await expect(preview.getByRole('heading', { name: /איזון וגמישות/ })).toBeVisible()
   await expect(preview.getByText('נרשם אימון מלא ביום הזה.')).toBeVisible()
   await expect(preview.getByText('שלב 1', { exact: true })).toBeVisible()
+  // What the knee check said, and what was done.
+  await expect(preview.getByText('כאב 0 מתוך 10 · בלי נפיחות חדשה · הברך יציבה')).toBeVisible()
+  await expect(preview.getByText('עמידה על רגל אחת', { exact: true }).first()).toBeVisible()
 })
 
 test('the whole plan lists each phase, marks the current one, and opens a session\'s exercises', async ({ page }) => {
@@ -470,6 +520,7 @@ test('away from the gym, gym exercises switch to their home versions, and it is 
   // Still away when the tab is opened again the same day. (The app drops
   // ?tab from the address once it has read it, so this opens it afresh.)
   await page.goto('/?tab=workouts')
+  await page.getByRole('button', { name: 'פתיחה מחדש לעריכה' }).click()
   await expect(page.getByRole('button', { name: 'אני לא בחדר כושר היום' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('checkbox', { name: /^הליכה מהירה או צעידה במקום/ })).toBeVisible()
 })
@@ -491,7 +542,7 @@ test('a climb marked after a logged strength session keeps that session', async 
   await expect(page.getByRole('button', { name: 'יש לי טיפוס היום' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('heading', { name: 'אימון כוח A' })).toBeVisible()
   await expect(page.getByText('האימון של היום כבר נרשם, אז הטיפוס משנה רק את שאר השבוע.')).toBeVisible()
-  await expect(page.getByRole('checkbox', { name: /^אופניים נייחים/ })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.locator('.day-closed').getByText('אופניים נייחים')).toBeVisible()
   expect(db.workoutClimbs).toEqual([appToday()])
 })
 
@@ -499,9 +550,9 @@ test('a reminder time is picked in the settings, and clearing it leaves only the
   const db = makeFakeDb({ workoutSettings: settings() })
   await seed(page, db)
   await page.goto('/?tab=settings')
-  await page.getByRole('button', { name: /אימון לסקי/ }).click()
+  await page.getByRole('button', { name: /תזכורות/ }).click()
 
-  const time = page.getByLabel('שעת תזכורת לאימון')
+  const time = page.getByLabel('שעת התזכורת הקבועה')
   await expect(time).toHaveValue('')
   await expect(page.getByText('בימי אימון תגיע התראה ב-9:15, ועוד אחת ב-20:00', { exact: false })).toBeVisible()
 
@@ -522,8 +573,8 @@ test('a saved reminder time shows in the settings', async ({ page }) => {
   const db = makeFakeDb({ workoutSettings: settings({ reminder_hour: 18, reminder_minute: 5 }) })
   await seed(page, db)
   await page.goto('/?tab=settings')
-  await page.getByRole('button', { name: /אימון לסקי/ }).click()
-  await expect(page.getByLabel('שעת תזכורת לאימון')).toHaveValue('18:05')
+  await page.getByRole('button', { name: /תזכורות/ }).click()
+  await expect(page.getByLabel('שעת התזכורת הקבועה')).toHaveValue('18:05')
 })
 
 test('before the start date the tab says when the program begins', async ({ page }) => {

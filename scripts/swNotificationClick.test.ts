@@ -223,7 +223,7 @@ async function push(payload: unknown, raw = false): Promise<Shown[]> {
 }
 
 describe('a workout reminder push', () => {
-  it('points the notification at the training tab, with one Open action and no Snooze', async () => {
+  it('points the notification at the training tab, with one Open action when it carries no snooze', async () => {
     const [shown] = await push({
       title: 'האימון של היום: אימון כוח A',
       body: 'כחצי שעה.',
@@ -255,5 +255,103 @@ describe('a workout reminder push', () => {
   it('has a title of its own when the server sent none', async () => {
     const [shown] = await push({ body: 'x', lang: 'en' })
     expect(shown.title).toBe('Time for your workout')
+  })
+})
+
+const SNOOZE = { url: 'https://example.supabase.co/functions/v1/snooze-reminder', token: 'user.2026-12-14.sig', minutes: 60 }
+
+describe('a reminder that carries a snooze', () => {
+  it('offers Snooze and Another time, in the reminder language', async () => {
+    const [he] = await push({ title: 't', body: '', lang: 'he', tab: 'workouts', snooze: SNOOZE })
+    expect(he.options.actions).toEqual([
+      { action: 'snooze', title: 'נודניק לשעה' },
+      { action: 'reschedule', title: 'שעה אחרת היום' },
+    ])
+    const [en] = await push({ title: 't', body: '', lang: 'en', tab: 'workouts', snooze: SNOOZE })
+    expect(en.options.actions.map((a) => a.title)).toEqual(['Snooze 1 hour', 'Another time today'])
+  })
+
+  it('ignores a snooze that is not an https address with a token', async () => {
+    const [shown] = await push({ title: 't', lang: 'he', tab: 'workouts', snooze: { url: 'http://x', token: 'a' } })
+    expect(shown.options.actions).toEqual([{ action: 'open', title: 'לאימון של היום' }])
+  })
+})
+
+/** A tap on one of the reminder's buttons, with the server answering `answer`. */
+async function tapAction(action: string, answer: { ok: boolean; status?: number; body?: unknown } | 'offline') {
+  const handlers: Record<string, (event: unknown) => void> = {}
+  const log = { opened: [] as string[], fetched: [] as { url: string; body: unknown }[], shown: [] as Shown[] }
+  const self = {
+    registration: {
+      scope: APP,
+      showNotification: async (title: string, options: Shown['options']) => {
+        log.shown.push({ title, options })
+      },
+    },
+    location: new URL(`${APP}sw.js`),
+    navigator: { userAgent: PHONE },
+    addEventListener: (type: string, handler: (event: unknown) => void) => {
+      handlers[type] = handler
+    },
+    skipWaiting() {},
+    clients: {
+      matchAll: async () => [],
+      openWindow: async (url: string) => {
+        log.opened.push(url)
+        return null
+      },
+    },
+  }
+  const fetch = async (url: string, init: { body: string }) => {
+    log.fetched.push({ url, body: JSON.parse(init.body) })
+    if (answer === 'offline') throw new TypeError('Failed to fetch')
+    return { ok: answer.ok, status: answer.status ?? 200, json: async () => answer.body }
+  }
+  runInNewContext(source, { self, caches: {}, fetch, URL, URLSearchParams, Response, console, setTimeout, clearTimeout, Promise })
+  let pending: Promise<unknown> = Promise.resolve()
+  handlers.notificationclick({
+    action,
+    notification: {
+      close() {},
+      tag: 'skihero-workout-2026-12-14',
+      data: { url: '/SkiHero/?tab=workouts', lang: 'he', snooze: SNOOZE },
+    },
+    waitUntil: (promise: Promise<unknown>) => {
+      pending = promise
+    },
+  })
+  await pending
+  return log
+}
+
+describe("tapping a reminder's buttons", () => {
+  it('Snooze asks the server to move the reminder, and says the new time in its place, quietly', async () => {
+    const log = await tapAction('snooze', { ok: true, body: { ok: true, remindAt: '10:15' } })
+    expect(log.fetched).toEqual([{ url: SNOOZE.url, body: { token: SNOOZE.token, minutes: 60 } }])
+    expect(log.opened).toEqual([])
+    expect(log.shown).toHaveLength(1)
+    expect(log.shown[0].title).toBe('התזכורת תחזור ב-10:15')
+    expect(log.shown[0].options.tag).toBe('skihero-workout-2026-12-14')
+    expect((log.shown[0].options as unknown as { silent: boolean }).silent).toBe(true)
+  })
+
+  it('Snooze opens the time picker in the app when the server refuses or cannot be reached', async () => {
+    for (const answer of [{ ok: false, status: 409 }, 'offline'] as const) {
+      const log = await tapAction('snooze', answer)
+      expect(log.opened).toEqual([`${APP}?tab=workouts&reminder=today`])
+      expect(log.shown).toEqual([])
+    }
+  })
+
+  it('Another time opens the app at the time picker', async () => {
+    const log = await tapAction('reschedule', { ok: true })
+    expect(log.fetched).toEqual([])
+    expect(log.opened).toEqual([`${APP}?tab=workouts&reminder=today`])
+  })
+
+  it('a tap on the notification itself still opens the workout', async () => {
+    const log = await tapAction('', { ok: true })
+    expect(log.fetched).toEqual([])
+    expect(log.opened).toEqual([`${APP}?tab=workouts`])
   })
 })

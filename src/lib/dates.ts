@@ -41,3 +41,19 @@ export function todayIn(timezone: string, now: Date = new Date()): string {
     return new Intl.DateTimeFormat('en-CA', options).format(now)
   }
 }
+
+/** Minutes since midnight on the clock of the given IANA timezone. An unknown
+ *  timezone falls back to the device's own. */
+export function minutesOfDayIn(timezone: string, now: Date = new Date()): number {
+  const options: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', hour12: false }
+  let parts: Intl.DateTimeFormatPart[]
+  try {
+    parts = new Intl.DateTimeFormat('en-GB', { ...options, timeZone: timezone }).formatToParts(now)
+  } catch {
+    parts = new Intl.DateTimeFormat('en-GB', options).formatToParts(now)
+  }
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? '0')
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0')
+  // Some engines render midnight as 24.
+  return (hour % 24) * 60 + minute
+}

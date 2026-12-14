@@ -12,3 +12,8 @@ verify_jwt = true
 # Run once during setup with the cron secret, like send-reminders.
 [functions.setup-keys]
 verify_jwt = false
+
+# The snooze button on a reminder, called by the service worker, which has no
+# session. The signed token in the reminder is the auth (_shared/snoozeToken.ts).
+[functions.snooze-reminder]
+verify_jwt = false

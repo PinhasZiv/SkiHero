@@ -76,8 +76,9 @@ for (const scheme of ['light', 'dark'] as const) {
     })
 
     for (const [row, title] of [
-      [/אימון לסקי/, 'אימון לסקי'],
-      [/התראות/, 'התראות במכשיר הזה'],
+      [/התוכנית/, 'התוכנית'],
+      [/תזכורות/, 'תזכורות'],
+      [/ברך וקפיצות/, 'ברך וקפיצות'],
       [/שפה/, 'שפה'],
       [/חשבון/, 'חשבון'],
     ] as const) {
@@ -105,6 +106,13 @@ for (const scheme of ['light', 'dark'] as const) {
 
     test('the training screen passes WCAG 2.2 AA and has thumb-sized controls', async ({ page }) => {
       await open(page, '/?tab=workouts', training())
+      // Logged today, so the day opens closed: its summary first.
+      await expect(page.locator('.day-closed')).toBeVisible()
+      await page.waitForTimeout(300)
+      expect(await axeViolations(page)).toEqual([])
+      expect(await smallTargets(page)).toEqual([])
+
+      await page.getByRole('button', { name: 'פתיחה מחדש לעריכה' }).click()
       await expect(page.locator('.workout-item').first()).toBeVisible()
       await page.waitForTimeout(300)
       expect(await axeViolations(page)).toEqual([])
@@ -117,10 +125,33 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(await smallTargets(page)).toEqual([])
     })
 
+    test("today's reminder and its sheet pass WCAG 2.2 AA and have thumb-sized controls", async ({ page }) => {
+      await page.clock.setFixedTime(new Date(`${appToday()}T12:00:00Z`))
+      await open(page, '/?tab=workouts', makeFakeDb({ workoutSettings: programSettings(), workoutClimbs: [appToday()] }))
+      await expect(page.locator('.today-reminder')).toBeVisible()
+      await page.waitForTimeout(300)
+      expect(await axeViolations(page)).toEqual([])
+      expect(await smallTargets(page)).toEqual([])
+
+      await page.getByRole('button', { name: 'שינוי להיום' }).click()
+      await expect(page.getByRole('dialog')).toBeVisible()
+      await page.waitForTimeout(300)
+      expect(await axeViolations(page)).toEqual([])
+      expect(await smallTargets(page)).toEqual([])
+    })
+
     test('the by-date and whole-plan views pass WCAG 2.2 AA and have thumb-sized controls', async ({ page }) => {
       await open(page, '/?tab=workouts', training())
       await page.getByRole('button', { name: 'לפי תאריך' }).click()
       await expect(page.locator('.workout-day-preview')).toBeVisible()
+      await page.waitForTimeout(300)
+      expect(await axeViolations(page)).toEqual([])
+      expect(await smallTargets(page)).toEqual([])
+
+      // The log, with a day opened.
+      await page.getByRole('button', { name: 'יומן' }).click()
+      await page.locator('.workout-log-day summary').first().click()
+      await expect(page.locator('.workout-log-day[open] .logged-day')).toBeVisible()
       await page.waitForTimeout(300)
       expect(await axeViolations(page)).toEqual([])
       expect(await smallTargets(page)).toEqual([])
@@ -135,6 +166,7 @@ for (const scheme of ['light', 'dark'] as const) {
 
     test('the exercise details and the knee check pass WCAG 2.2 AA and have thumb-sized controls', async ({ page }) => {
       await open(page, '/?tab=workouts', training())
+      await page.getByRole('button', { name: 'פתיחה מחדש לעריכה' }).click()
       await page.locator('.workout-info').first().click()
       await expect(page.locator('.exercise-sheet')).toBeVisible()
       await page.waitForTimeout(300)

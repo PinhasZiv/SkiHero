@@ -42,9 +42,21 @@ export const en: Strings = {
   settings: {
     title: 'Settings',
     back: 'Back',
-    programRow: 'Ski training',
+    groups: { training: 'Training', general: 'General' } as Record<'training' | 'general', string>,
+    rows: {
+      program: 'The program',
+      reminders: 'Reminders',
+      knee: 'Knee and jumps',
+      language: 'Language',
+      account: 'Account',
+    } as Record<'program' | 'reminders' | 'knee' | 'language' | 'account', string>,
     programOn: 'On',
     programOff: 'Off',
+    kneeCleared: 'Cleared for jumps',
+    kneeNotCleared: 'No jumps',
+    notSetUp: "The program isn't set up yet. You can set it up on the training screen.",
+    reminderTime: 'Your usual reminder time',
+    reminderToday: "To move today's reminder only, use the training screen, or the Snooze button on the notification itself.",
     notifications: 'Notifications on this device',
     turnOn: 'Turn on reminders',
     turnOff: 'Turn off on this device',
@@ -109,7 +121,7 @@ export const en: Strings = {
     status: { done: 'Today\'s session is logged. Well done!', partial: 'A partial session is logged for today.', skipped: 'Today\'s session is logged as skipped.' } as Record<'done' | 'partial' | 'skipped', string>,
     saved: 'Session logged',
     skippedToast: 'Skip logged',
-    views: { today: 'Today', date: 'By date', program: 'Whole plan' },
+    views: { today: 'Today', date: 'By date', log: 'Log', program: 'Whole plan' },
     viewsLabel: 'What to show',
     dayView: {
       pick: 'Date',
@@ -178,6 +190,46 @@ export const en: Strings = {
       badLink: 'The link has to start with https://',
       linkSaved: 'Link saved',
       close: 'Close',
+    },
+    log: {
+      empty: 'Nothing logged yet. After a session and its knee check, the day shows up here.',
+      totals: (done: number, partial: number, skipped: number) => `${done} full · ${partial} partial · ${skipped} skipped`,
+      range: 'The last two months',
+      pain: (n: number) => `Pain ${n}`,
+      knee: 'Knee check',
+      kneeLine: (pain: number, swelling: boolean, gaveWay: boolean) =>
+        `Pain ${pain} of 10 · ${swelling ? 'new swelling' : 'no new swelling'} · ${gaveWay ? 'the knee gave way' : 'the knee held'}`,
+      warning: 'Warning sign',
+      note: (text: string) => `Note: ${text}`,
+      exercises: (n: number) => `Exercises done (${n})`,
+      sets: (n: number) => (n === 1 ? '' : `${n} sets`),
+      noExercises: 'No exercises ticked.',
+      skippedDay: 'Skipped, no knee check.',
+      loadFailed: "Couldn't load the log.",
+    },
+    closed: {
+      reopen: 'Reopen to edit',
+      keep: 'Close without changes',
+    },
+    reminder: {
+      today: (times: string) => `Today's reminders: ${times}`,
+      moved: (time: string, evening: boolean) =>
+        evening
+          ? `Today's reminder moved to ${time}, plus one at 20:00 if the session isn't marked.`
+          : `Today's reminder moved to ${time}.`,
+      change: 'Change for today',
+      title: "Change today's reminder",
+      body: "This is for today only and replaces today's reminders. If the session isn't marked, one more comes at 20:00 when there are at least two hours until then. Tomorrow goes back to the usual times.",
+      later: (minutes: number, time: string) =>
+        `${minutes === 30 ? 'In half an hour' : minutes === 60 ? 'In an hour' : minutes === 120 ? 'In two hours' : `In ${minutes} minutes`} (${time})`,
+      other: 'Another time today',
+      save: 'Save the time',
+      reset: 'Back to the usual times',
+      saved: (time: string) => `The reminder will come at ${time}`,
+      resetDone: "Today's reminders are back to the usual times",
+      past: 'That time has passed. Pick a later time today.',
+      noTime: 'Pick a time.',
+      tooLate: "It's too late to move today's reminder.",
     },
     settings: {
       intro: 'A ski-prep program: five short sessions a week until the target date. Only you can see this data.',

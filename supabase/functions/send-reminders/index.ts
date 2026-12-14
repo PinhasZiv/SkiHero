@@ -9,14 +9,26 @@
 //
 // One row per person, day and slot in workout_reminder_log is the duplicate
 // guard: two overlapping runs both try to insert it, and only the one that
-// succeeds sends.
+// succeeds sends. A reminder moved to another time today (a snooze, or a time
+// picked in the app - workout_reminder_overrides) is claimed on its own row
+// instead, so a second snooze the same day can go out too.
+//
+// Each reminder carries a signed snooze token (_shared/snoozeToken.ts), so its
+// "snooze" button can move it without the app being open.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
 import { addDays, minutesOfDayIn, todayIn } from '../_shared/dates.ts'
 import { loadConfig } from '../_shared/config.ts'
 import { isLanguage, type Language } from '../_shared/messages.ts'
+import { signSnoozeToken } from '../_shared/snoozeToken.ts'
 import { sendPush, type PushTarget } from '../_shared/webpush.ts'
-import { composeWorkoutReminder, workoutReminderDue, type WorkoutReminderSettings } from '../_shared/workoutReminders.ts'
+import {
+  composeWorkoutReminder,
+  snoozeTarget,
+  SNOOZE_MINUTES,
+  workoutReminderDue,
+  type WorkoutReminderSettings,
+} from '../_shared/workoutReminders.ts'
 import { weekStart, type DayRecord } from '../_shared/workoutSchedule.ts'
 
 interface Profile {
@@ -35,8 +47,9 @@ interface Subscription extends PushTarget {
 // How long after a reminder's time we will still deliver. Wide enough to
 // absorb cron jitter and a cold start; the log stops it repeating.
 const WINDOW_MINUTES = Number(Deno.env.get('REMINDER_WINDOW_MINUTES') ?? '60')
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? ''
 const admin = createClient(
-  Deno.env.get('SUPABASE_URL') ?? '',
+  SUPABASE_URL,
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
   { auth: { persistSession: false } },
 )
@@ -123,7 +136,7 @@ Deno.serve(async (request) => {
   if (candidates.length) {
     const userIds = candidates.map((row) => row.user_id)
     // Wide enough for every time zone's "today" and the week around it.
-    const [climbs, sessions] = await Promise.all([
+    const [climbs, sessions, overrides] = await Promise.all([
       admin
         .from('workout_climbs')
         .select('user_id, climbed_on')
@@ -137,11 +150,25 @@ Deno.serve(async (request) => {
         .in('user_id', userIds)
         .gte('session_on', addDays(utcToday, -8))
         .lte('session_on', addDays(utcToday, 1)),
+      // A time picked for today only - today is within a day of UTC's.
+      admin
+        .from('workout_reminder_overrides')
+        .select('user_id, local_date, remind_at, sent_at')
+        .in('user_id', userIds)
+        .gte('local_date', addDays(utcToday, -1))
+        .lte('local_date', addDays(utcToday, 1)),
     ])
-    if (climbs.error || sessions.error) {
-      console.error('loading workout days failed', (climbs.error ?? sessions.error)?.message)
-      return json({ error: (climbs.error ?? sessions.error)?.message }, 500)
+    const loadError = climbs.error ?? sessions.error ?? overrides.error
+    if (loadError) {
+      console.error('loading workout days failed', loadError.message)
+      return json({ error: loadError.message }, 500)
     }
+    const overrideRows = (overrides.data ?? []) as {
+      user_id: string
+      local_date: string
+      remind_at: number
+      sent_at: string | null
+    }[]
     const climbRows = (climbs.data ?? []) as { user_id: string; climbed_on: string }[]
     const sessionRows = (sessions.data ?? []) as { user_id: string; session_on: string; status: DayRecord['status'] }[]
 
@@ -151,6 +178,8 @@ Deno.serve(async (request) => {
       const localDate = todayIn(profile.timezone, now)
       const ownSessions = sessionRows.filter((session) => session.user_id === row.user_id)
       const from = weekStart(localDate)
+      const moved = overrideRows.find((o) => o.user_id === row.user_id && o.local_date === localDate) ?? null
+      const localMinutes = minutesOfDayIn(profile.timezone, now)
       const due = workoutReminderDue({
         settings: row,
         climbDates: climbRows.filter((climb) => climb.user_id === row.user_id).map((climb) => climb.climbed_on),
@@ -159,8 +188,9 @@ Deno.serve(async (request) => {
           .filter((session) => session.session_on >= from && session.session_on < localDate)
           .map((session) => ({ date: session.session_on, status: session.status })),
         localDate,
-        localMinutes: minutesOfDayIn(profile.timezone, now),
+        localMinutes,
         windowMinutes: WINDOW_MINUTES,
+        override: moved ? { remindAt: moved.remind_at, sent: moved.sent_at !== null } : null,
       })
       if (!due) continue
       const language: Language = isLanguage(profile.language) ? profile.language : 'he'
@@ -171,11 +201,33 @@ Deno.serve(async (request) => {
         continue
       }
 
-      const claim = await admin
-        .from('workout_reminder_log')
-        .insert({ user_id: row.user_id, local_date: localDate, slot: due.slot })
-        .select('user_id')
+      // A moved reminder is claimed on its own row, for the time it was moved
+      // to: a newer time for the same day is a new claim.
+      const claim =
+        due.slot === 'later' && moved
+          ? await admin
+              .from('workout_reminder_overrides')
+              .update({ sent_at: new Date().toISOString() })
+              .eq('user_id', row.user_id)
+              .eq('local_date', localDate)
+              .eq('remind_at', moved.remind_at)
+              .is('sent_at', null)
+              .select('user_id')
+          : await admin
+              .from('workout_reminder_log')
+              .insert({ user_id: row.user_id, local_date: localDate, slot: due.slot })
+              .select('user_id')
       if (claim.error || !claim.data?.length) continue // already sent
+
+      // The snooze button only when a snooze still lands today.
+      const snooze =
+        snoozeTarget(localMinutes, SNOOZE_MINUTES) === null
+          ? undefined
+          : {
+              url: `${SUPABASE_URL}/functions/v1/snooze-reminder`,
+              token: await signSnoozeToken(config.cronSecret, row.user_id, localDate),
+              minutes: SNOOZE_MINUTES,
+            }
 
       sent += await pushToSubscriptions(
         subsByUser.get(row.user_id) ?? [],
@@ -187,6 +239,7 @@ Deno.serve(async (request) => {
           // One tag a day: a later reminder replaces the earlier one.
           tag: `skihero-workout-${localDate}`,
           tab: 'workouts',
+          snooze,
         },
         config.vapid,
       )
