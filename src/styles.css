@@ -1,0 +1,678 @@
+/* SkiHero styles.
+ *
+ * Built for a phone held one-handed: large tap targets, one column, and a
+ * colour system that works in a dark room without glare.
+ *
+ * The interface defaults to Hebrew and the document to dir="rtl", so every
+ * directional rule here uses logical properties (inline-start / inline-end)
+ * rather than left and right. That way the layout mirrors itself correctly
+ * when the language switches to English, and an exercise named in English
+ * inside a Hebrew screen still reads the right way round. */
+
+:root {
+  --accent: #5b4fc4;
+  --accent-strong: #453aa6;
+  --accent-soft: #ebe9fb;
+  --bg: #f6f5fa;
+  --surface: #ffffff;
+  --surface-2: #efeef6;
+  --text: #201d33;
+  --text-muted: #6a6785;
+  --border: #e1dff0;
+  --late: #c0392b;
+  --late-strong: #a12e21;
+  --late-soft: #fbe7e4;
+  --due: #a3690c;
+  --due-soft: #fdf1dc;
+  /* The limit marks in the exercise drawings. Darker than it looks like it
+     needs to be: #b8860b only reached 2.9:1 on a light background. */
+  --gold: #8a6408;
+  /* Text and icons drawn on a solid --accent fill. White works on the light
+     theme's deep accent; the dark theme's is pale, so it takes dark text
+     there (white on it was 2.5:1). */
+  --on-accent: #ffffff;
+  --radius: 14px;
+  --shadow: 0 1px 2px rgb(32 29 51 / 0.06), 0 4px 14px rgb(32 29 51 / 0.05);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #a49aef;
+    --accent-strong: #beb6f5;
+    --accent-soft: #2a234a;
+    --bg: #100e1f;
+    --surface: #191630;
+    --surface-2: #221e3d;
+    --text: #eeecf9;
+    --text-muted: #a6a1c6;
+    --border: #302a52;
+    --late: #ff9a8a;
+    --late-strong: #ffb3a6;
+    --late-soft: #3a1c14;
+    --due: #e8c06a;
+    --due-soft: #33280f;
+    --gold: #e8c06a;
+    --on-accent: #15112b;
+    --shadow: none;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  /* Rubik ships with the app (only the Hebrew and Latin files a screen
+     actually uses get downloaded, about 50KB, and then cached for offline);
+     the system faces are the fallback while it loads. */
+  font-family: 'Rubik Variable', system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Hebrew',
+    'Arial Hebrew', Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior-y: none;
+}
+
+h1, h2, h3 { margin: 0; line-height: 1.25; }
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.35rem; }
+h3 { font-size: 1.02rem; }
+p { margin: 0; }
+
+button { font: inherit; cursor: pointer; }
+
+/* ---------------------------------------------------------- motion --- */
+
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop-in {
+  from { opacity: 0; transform: scale(0.85); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translate(-50%, 10px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+.fade-in { animation: fade-in 220ms ease-out; }
+.pop-in { animation: pop-in 320ms cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-in, .pop-in, .toast, .sheet {
+    animation: none !important;
+  }
+}
+
+/* ------------------------------------------------------------- layout --- */
+
+.app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  background: var(--bg);
+}
+
+.app-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: max(10px, env(safe-area-inset-top)) 16px 10px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+
+.app-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  direction: ltr;
+}
+
+.app-body {
+  flex: 1;
+  padding-bottom: 88px;
+}
+
+/* Not an error: the list below is still real, just possibly out of date -
+   amber like "due", not red like "late". */
+.stale-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 16px;
+  background: var(--due-soft);
+  color: var(--due);
+  font-size: 0.86rem;
+}
+
+.screen { padding: 16px 16px 8px; }
+
+.screen-header { margin-bottom: 18px; }
+/* Each screen's title is its h1 for screen readers, at the size it always had. */
+.screen-header h1 { font-size: 1.35rem; }
+
+.menu-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.menu-list li + li { border-top: 1px solid var(--border); }
+.menu-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 16px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: start;
+}
+.menu-row:active { background: var(--surface-2); }
+.menu-row-title { flex: 1; font-weight: 600; }
+.menu-row-detail {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+}
+/* A chevron pointing the way the row leads - onward in reading order. The
+   browser mirrors ‹ and › inside right-to-left text by itself, so the
+   left-to-right character is the right one in both languages. */
+.menu-row::after {
+  content: '›';
+  color: var(--text-muted);
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.subpage-header { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 4px;
+  margin-inline-start: -4px;
+  border: 0;
+  background: none;
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+/* Back points the other way from onward (mirrored in Hebrew by the browser,
+   as above). */
+.back-button::before { content: '‹'; font-size: 1.3rem; line-height: 1; }
+/* A sub-screen that is a single card: the screen's own title already names
+   it, so the card's heading would only repeat it. */
+.subpage-single > .card > h3:first-child { display: none; }
+
+.screen-subtitle {
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.centered-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 100%;
+  padding: 32px 24px;
+  text-align: center;
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+.hero { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+
+.lede { color: var(--text-muted); max-width: 34ch; }
+
+.muted { color: var(--text-muted); }
+.small { font-size: 0.88rem; }
+
+.fine-print {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  max-width: 34ch;
+}
+
+.error-text { color: var(--late); font-size: 0.92rem; }
+
+/* -------------------------------------------------------------- cards --- */
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 14px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.card > .btn { align-self: stretch; }
+.card > .segmented { align-self: stretch; }
+
+/* A card that reports something wrong (a workout that could not be loaded
+   or saved) - tinted with the same late/warning colour as error text. */
+.card-warning { background: var(--late-soft); border-color: var(--late-soft); }
+.card-warning h3 { color: var(--late-strong); }
+.card-warning .muted { color: var(--late); }
+
+/* ------------------------------------------------------------ buttons --- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  font-weight: 600;
+  min-height: 46px;
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.btn:active { transform: scale(0.96); }
+
+.btn-primary { background: var(--accent); color: var(--on-accent); }
+.btn-primary:active { background: var(--accent-strong); }
+.btn-primary:disabled { opacity: 0.55; }
+
+.btn-ghost {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.btn-danger-text { background: none; color: var(--late); padding: 10px 0; }
+
+.btn-small { min-height: 44px; padding: 8px 12px; font-size: 0.9rem; }
+
+.btn-google {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+  box-shadow: var(--shadow);
+  min-width: 260px;
+}
+
+/* --------------------------------------------------------- tab bar --- */
+
+.tab-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  max-width: 560px;
+  margin: 0 auto;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 9px 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  transition: color 150ms ease-out, transform 150ms ease-out;
+}
+
+.tab-active { color: var(--accent); transform: translateY(-1px); }
+
+/* ---------------------------------------------------------- sheets --- */
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgb(16 14 31 / 0.5);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: fade-in 150ms ease-out;
+}
+
+.sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 92vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border-radius: 20px 20px 0 0;
+  padding: 22px 18px calc(22px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: sheet-in 200ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+@keyframes sheet-in {
+  from { transform: translateY(20px); opacity: 0.4; }
+  to { transform: none; opacity: 1; }
+}
+
+/* A form inside a sheet adds no box of its own: the sheet lays out its
+   fields, and the sheet - not the form - is the dialog. */
+.sheet-form { display: contents; }
+
+.sheet-actions { display: flex; gap: 10px; }
+.sheet-actions .btn { flex: 1; }
+
+/* ----------------------------------------------------------- fields --- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.field > span, .field > legend {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 0;
+}
+
+.field small { color: var(--text-muted); font-size: 0.82rem; }
+
+input, select, textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 12px 13px;
+  width: 100%;
+  min-height: 46px;
+}
+
+textarea {
+  min-height: 90px;
+  resize: vertical;
+}
+
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.weekday-row { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.weekday {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.weekday-active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+.segmented {
+  display: flex;
+  background: var(--surface-2);
+  border-radius: 11px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.segment {
+  flex: 1;
+  min-height: 44px;
+  padding: 9px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.segment-active { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+
+/* --------------------------------------------------------- status --- */
+
+.status { font-size: 0.92rem; padding: 10px 12px; border-radius: 10px; width: 100%; }
+.status-ok { background: var(--accent-soft); color: var(--accent-strong); }
+
+.status-warn { background: var(--late-soft); color: var(--late); }
+
+/* ---------------------------------------------------------- toast --- */
+
+.toast {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: calc(100% - 28px);
+  max-width: 460px;
+  padding: 13px 16px;
+  border-radius: 12px;
+  background: #241f3f;
+  color: #f4f2fb;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.3);
+  font-size: 0.93rem;
+}
+
+.toast-enter { animation: toast-in 200ms cubic-bezier(0.2, 0.8, 0.3, 1); }
+
+.toast-error { background: #5c2418; }
+.toast-success { background: var(--accent-strong); }
+
+.toast-action {
+  margin-inline-start: auto;
+  background: none;
+  border: 0;
+  color: #c9c1fb;
+  font-weight: 700;
+  padding: 4px 2px;
+  font-size: 0.86rem;
+}
+
+/* ------------------------------------------------------- workouts --- */
+
+/* A switch written as a pressable row: the whole row is the target. */
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+}
+.toggle-row:disabled { opacity: 0.6; }
+.toggle-row-box {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 2px solid var(--text-muted);
+  background: var(--surface);
+}
+.toggle-row-on .toggle-row-box {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 4px var(--surface);
+}
+
+.workout-settings { gap: 14px; }
+/* The form's day picker is used on a phone in a gym: thumb-sized. */
+.workout-weekday { width: 44px; height: 44px; }
+
+.workout-screen .toggle-row { margin-bottom: 6px; }
+.workout-climb-note { margin: 0 0 10px; }
+.workout-title { margin: 14px 0 6px; font-size: 1.15rem; }
+.workout-section { margin-top: 14px; }
+.workout-section-title { font-size: 0.95rem; color: var(--text-muted); margin: 0 0 6px; }
+.workout-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+
+.workout-item {
+  display: flex;
+  align-items: stretch;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.workout-tick {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  min-width: 0;
+}
+.workout-tick-circle {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--on-accent);
+}
+.workout-item-done .workout-tick-circle { background: var(--accent); border-color: var(--accent); }
+.workout-item-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.workout-item-name { font-weight: 600; }
+.workout-item-dose { font-size: 0.88rem; color: var(--text-muted); }
+.workout-item-done .workout-item-name { text-decoration: line-through; }
+.workout-item-tag { font-size: 0.8rem; font-weight: 600; color: var(--accent-strong); }
+.workout-info {
+  flex-shrink: 0;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-inline-start: 1px solid var(--border);
+  background: none;
+  color: var(--accent-strong);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.workout-actions { display: flex; flex-direction: column; gap: 10px; margin: 18px 0 8px; }
+
+/* The day and whole-plan views next to today's workout. */
+.workout-views { margin-bottom: 12px; }
+.workout-row-text { flex: 1; justify-content: center; min-height: 56px; padding: 10px 12px; }
+.workout-day-view { display: flex; flex-direction: column; gap: 6px; }
+.workout-day-preview p { margin: 4px 0; }
+.workout-overview { display: flex; flex-direction: column; gap: 12px; }
+.workout-phase { gap: 6px; }
+.workout-phase p { margin: 0; }
+.workout-phase-current { border-color: var(--accent); }
+.workout-phase-title { font-size: 1.05rem; margin: 0; }
+.workout-week { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 0.92rem; }
+.workout-week li { display: flex; gap: 12px; }
+.workout-week-day { color: var(--text-muted); min-width: 4.5em; }
+.workout-session-details { border-top: 1px solid var(--border); padding-top: 4px; }
+.workout-session-details summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  cursor: pointer;
+}
+.workout-session-details[open] summary { margin-bottom: 6px; }
+
+.exercise-sheet { gap: 8px; }
+.exercise-dose { margin: 0; }
+.exercise-heading { font-size: 0.95rem; margin: 10px 0 0; }
+.exercise-cues { margin: 0; padding-inline-start: 20px; }
+.exercise-video-actions { display: flex; flex-direction: column; gap: 8px; }
+.exercise-video-actions .btn { text-decoration: none; text-align: center; }
+.exercise-video-demo { display: flex; flex-direction: column; gap: 6px; }
+.exercise-video-demo p { margin: 0; }
+.exercise-alt p { margin: 4px 0 0; }
+.exercise-video-form { display: flex; flex-direction: column; gap: 10px; }
+.exercise-close { margin-top: 8px; }
+.pain-value { font-weight: 650; }
+
+/* A looping stick-figure drawing of an exercise (ExerciseAnimation.tsx). */
+.exercise-animation { margin: 4px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.exercise-animation svg {
+  width: 100%;
+  max-width: 340px;
+  align-self: center;
+  aspect-ratio: 6 / 5;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+}
+.exercise-animation figcaption { display: flex; flex-direction: column; gap: 6px; }
+.exercise-animation-toggle { align-self: center; min-width: 160px; }
+.exercise-animation line { stroke-linecap: round; }
+.anim-floor { stroke: var(--border); stroke-width: 1.5; }
+.anim-prop { stroke: var(--text-muted); stroke-width: 1; fill: var(--border); opacity: 0.8; }
+circle.anim-prop { fill: none; }
+.anim-far { stroke: var(--text-muted); stroke-width: 2.6; opacity: 0.55; }
+.anim-body, .anim-near { stroke: var(--text); stroke-width: 2.8; }
+.anim-head { stroke: var(--text); stroke-width: 2.2; fill: var(--surface-2); }
+.anim-band { stroke: var(--late); stroke-width: 1; }
+.anim-weight { fill: var(--text-muted); }
+.anim-bend { fill: var(--accent); opacity: 0.3; }
+line.anim-limit { stroke: var(--gold); stroke-width: 1; stroke-dasharray: 2 1.6; }
+text.anim-limit { fill: var(--gold); font-size: 5px; font-weight: 700; }
+

@@ -1,0 +1,263 @@
+import type { Page, Route } from '@playwright/test'
+
+// A small stand-in for the pieces of the Supabase REST API the app actually
+// calls: the signed-in person's profile and their workout tables. It is not
+// a general PostgREST clone - just enough query/filter/upsert support for
+// what src/lib/api.ts and src/lib/workouts/api.ts issue.
+
+export const FAKE_USER_ID = '11111111-1111-4111-8111-111111111111'
+
+export interface FakeDb {
+  profile: {
+    id: string
+    email: string | null
+    display_name: string | null
+    avatar_url: string | null
+    timezone: string
+    language: 'he' | 'en' | null
+  }
+  /** While true, every REST call fails with a server error. (A 500 rather
+   *  than a dropped connection: supabase-js retries dropped GETs on its own
+   *  for ~7s per request, which only slows the test down - the app treats
+   *  both failures the same way.) */
+  failing?: boolean
+  /** Personal workouts. Absent means never set up - a first run. */
+  workoutSettings?: FakeWorkoutSettings | null
+  workoutClimbs?: string[]
+  workoutSessions?: FakeWorkoutSession[]
+  workoutLogs?: FakeExerciseLog[]
+  workoutVideos?: Record<string, string>
+  /** Every Edge Function call this session made, by name, in call order. */
+  functionCalls: string[]
+}
+
+export interface FakeWorkoutSettings {
+  user_id: string
+  enabled: boolean
+  program_start: string
+  goal_date: string
+  phase: number
+  phase_started_on: string
+  jumps_cleared: boolean
+  reminder_hour: number | null
+  reminder_minute: number
+  training_days: number[]
+}
+
+export interface FakeWorkoutSession {
+  id: string
+  session_on: string
+  session_kind: 'A' | 'B' | 'C' | 'D'
+  phase: number
+  status: 'done' | 'partial' | 'skipped'
+  pain: number | null
+  new_swelling: boolean | null
+  gave_way: boolean | null
+  note: string | null
+}
+
+export interface FakeExerciseLog {
+  session_id: string
+  exercise_id: string
+  sets_done: number
+  load_kg: number | null
+  reps_in_reserve: number | null
+}
+
+export function makeFakeDb(overrides?: Partial<FakeDb>): FakeDb {
+  return {
+    profile: {
+      id: FAKE_USER_ID,
+      email: 'test@example.com',
+      display_name: 'Test Person',
+      avatar_url: null,
+      timezone: 'Asia/Jerusalem',
+      language: 'he',
+    },
+    functionCalls: [],
+    ...overrides,
+  }
+}
+
+function json(route: Route, body: unknown, status = 200) {
+  return route.fulfill({
+    status,
+    contentType: 'application/json',
+    body: JSON.stringify(body),
+  })
+}
+
+function eqValue(url: URL, column: string): string | null {
+  const raw = url.searchParams.get(column)
+  return raw?.startsWith('eq.') ? raw.slice(3) : null
+}
+
+export async function installSupabaseMock(page: Page, db: FakeDb): Promise<void> {
+  await page.route('**/rest/v1/**', async (route) => {
+    if (db.failing) return json(route, { message: 'service unavailable' }, 500)
+    const request = route.request()
+    const url = new URL(request.url())
+    const method = request.method()
+    const wantsSingle = (request.headers()['accept'] ?? '').includes('vnd.pgrst.object')
+    const table = url.pathname.split('/').pop() ?? ''
+
+    if (table === 'profiles' && method === 'GET') {
+      if (eqValue(url, 'id') !== db.profile.id) return json(route, null, 406)
+      return json(route, wantsSingle ? db.profile : [db.profile])
+    }
+
+    if (table === 'profiles' && method === 'PATCH') {
+      if (eqValue(url, 'id') !== db.profile.id) return json(route, { message: 'not your profile' }, 403)
+      Object.assign(db.profile, request.postDataJSON() as Record<string, unknown>)
+      return json(route, wantsSingle ? db.profile : [db.profile])
+    }
+
+    if (table === 'push_subscriptions') return json(route, [])
+
+    if (table === 'workout_settings') {
+      if (method === 'GET') return json(route, db.workoutSettings ? [db.workoutSettings] : [])
+      if (method === 'POST') {
+        const body = request.postDataJSON() as FakeWorkoutSettings & { updated_at?: string }
+        const { updated_at: _ignored, ...row } = body
+        db.workoutSettings = { ...(db.workoutSettings ?? {}), ...row }
+        return json(route, wantsSingle ? db.workoutSettings : [db.workoutSettings], 201)
+      }
+    }
+
+    if (table === 'workout_climbs') {
+      db.workoutClimbs ??= []
+      if (method === 'GET') {
+        const from = (url.searchParams.get('climbed_on') ?? '').replace(/^gte\./, '')
+        const rows = db.workoutClimbs.map((climbed_on) => ({ climbed_on }))
+        return json(route, from ? rows.filter((row) => row.climbed_on >= from) : rows)
+      }
+      if (method === 'POST') {
+        const body = request.postDataJSON() as { climbed_on: string }
+        if (!db.workoutClimbs.includes(body.climbed_on)) db.workoutClimbs.push(body.climbed_on)
+        return json(route, [], 201)
+      }
+      if (method === 'DELETE') {
+        const date = eqValue(url, 'climbed_on')
+        db.workoutClimbs = db.workoutClimbs.filter((d) => d !== date)
+        return json(route, [])
+      }
+    }
+
+    if (table === 'workout_sessions') {
+      db.workoutSessions ??= []
+      if (method === 'GET') {
+        // fetchSession(): ?session_on=eq.<date>; fetchDayRecords(): gte and lt.
+        const filters = url.searchParams.getAll('session_on')
+        const keep = (day: string) =>
+          filters.every((filter) => {
+            const [op, value] = [filter.slice(0, filter.indexOf('.')), filter.slice(filter.indexOf('.') + 1)]
+            if (op === 'eq') return day === value
+            if (op === 'gte') return day >= value
+            if (op === 'lt') return day < value
+            return true
+          })
+        return json(route, db.workoutSessions.filter((row) => keep(row.session_on)))
+      }
+      if (method === 'POST') {
+        const body = request.postDataJSON() as Omit<FakeWorkoutSession, 'id'> & { user_id?: string }
+        const { user_id: _owner, ...fields } = body
+        const existing = db.workoutSessions.find((row) => row.session_on === fields.session_on)
+        const row: FakeWorkoutSession = { id: existing?.id ?? `ws-${db.workoutSessions.length + 1}`, ...fields }
+        db.workoutSessions = [...db.workoutSessions.filter((r) => r.session_on !== row.session_on), row]
+        return json(route, wantsSingle ? row : [row], 201)
+      }
+    }
+
+    if (table === 'workout_exercise_logs') {
+      db.workoutLogs ??= []
+      if (method === 'GET') {
+        const sessionId = eqValue(url, 'session_id')
+        return json(route, db.workoutLogs.filter((row) => row.session_id === sessionId))
+      }
+      if (method === 'DELETE') {
+        const sessionId = eqValue(url, 'session_id')
+        db.workoutLogs = db.workoutLogs.filter((row) => row.session_id !== sessionId)
+        return json(route, [])
+      }
+      if (method === 'POST') {
+        const body = request.postDataJSON() as (FakeExerciseLog & { user_id?: string })[]
+        for (const { user_id: _owner, ...row } of Array.isArray(body) ? body : [body]) db.workoutLogs.push(row)
+        return json(route, [], 201)
+      }
+    }
+
+    if (table === 'workout_video_links') {
+      db.workoutVideos ??= {}
+      if (method === 'GET') return json(route, Object.entries(db.workoutVideos).map(([exercise_id, url]) => ({ exercise_id, url })))
+      if (method === 'POST') {
+        const body = request.postDataJSON() as { exercise_id: string; url: string }
+        db.workoutVideos[body.exercise_id] = body.url
+        return json(route, [], 201)
+      }
+      if (method === 'DELETE') {
+        const exerciseId = eqValue(url, 'exercise_id')
+        if (exerciseId) delete db.workoutVideos[exerciseId]
+        return json(route, [])
+      }
+    }
+
+    return json(route, { message: `unmocked request: ${method} ${url.pathname}${url.search}` }, 404)
+  })
+
+  await page.route('**/functions/v1/**', async (route) => {
+    const fn = new URL(route.request().url()).pathname.split('/functions/v1/').pop() ?? ''
+    db.functionCalls.push(fn)
+    return json(route, { message: `unmocked function: ${fn}` }, 404)
+  })
+
+  // Nothing in the app uses realtime, but the fake host this suite points at
+  // cannot resolve at all - do not let a stray socket surface as a console
+  // error that makes a failing assertion harder to read.
+  await page.routeWebSocket('**/realtime/v1/**', () => {})
+}
+
+function base64Url(value: object): string {
+  return Buffer.from(JSON.stringify(value))
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
+}
+
+/** A JWT-shaped (never verified anywhere in this mock) access token. */
+function fakeAccessToken(userId: string): string {
+  const now = Math.floor(Date.now() / 1000)
+  const header = base64Url({ alg: 'HS256', typ: 'JWT' })
+  const payload = base64Url({ sub: userId, role: 'authenticated', exp: now + 3600 })
+  return `${header}.${payload}.fake-signature`
+}
+
+/**
+ * Seeds the localStorage key supabase-js reads on `getSession()`, so the app
+ * starts already signed in - no OAuth flow to fake.
+ */
+export async function seedSession(page: Page, userId: string = FAKE_USER_ID): Promise<void> {
+  const now = Math.floor(Date.now() / 1000)
+  const session = {
+    access_token: fakeAccessToken(userId),
+    token_type: 'bearer',
+    expires_in: 3600,
+    expires_at: now + 3600,
+    refresh_token: 'fake-refresh-token',
+    user: {
+      id: userId,
+      aud: 'authenticated',
+      role: 'authenticated',
+      email: 'test@example.com',
+      app_metadata: {},
+      user_metadata: {},
+      created_at: new Date().toISOString(),
+    },
+  }
+  // The default storage key is `sb-${hostname.split('.')[0]}-auth-token`,
+  // matching the fake project host this suite configures Vite to use.
+  await page.addInitScript(
+    ({ key, value }) => window.localStorage.setItem(key, value),
+    { key: 'sb-fake-project-auth-token', value: JSON.stringify(session) },
+  )
+}
