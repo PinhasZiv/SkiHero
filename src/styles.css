@@ -224,9 +224,6 @@ button { font: inherit; cursor: pointer; }
 /* Back points the other way from onward (mirrored in Hebrew by the browser,
    as above). */
 .back-button::before { content: '‹'; font-size: 1.3rem; line-height: 1; }
-/* A sub-screen that is a single card: the screen's own title already names
-   it, so the card's heading would only repeat it. */
-.subpage-single > .card > h3:first-child { display: none; }
 
 .screen-subtitle {
   color: var(--text-muted);

@@ -148,7 +148,6 @@ function SettingsPart({ part }: { part: 'language' | 'account' }) {
     <>
       {part === 'language' && (
         <section className="card">
-          <h3>{t.settings.language}</h3>
           <p className="muted">{t.settings.languageBody}</p>
           <div className="segmented" role="group" aria-label={t.settings.language}>
             {LANGUAGES.map((option) => (
@@ -169,7 +168,6 @@ function SettingsPart({ part }: { part: 'language' | 'account' }) {
 
       {part === 'account' && (
         <section className="card">
-          <h3>{t.settings.account}</h3>
           <p className="muted">{profile.email}</p>
           <button
             type="button"
