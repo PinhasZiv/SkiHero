@@ -56,3 +56,30 @@ test('a full week before this one shows a one-week streak', async ({ page }) => 
   await page.goto('/?tab=workouts')
   await expect(page.locator('.week-card .week-streak')).toHaveText('שבוע אחד ברצף עם 80% מהאימונים')
 })
+
+test.describe('on a narrow phone', () => {
+  test.use({ viewport: { width: 360, height: 740 } })
+
+  test('the week card keeps its day labels for screen readers only, with the ring beside the text', async ({ page }) => {
+    await seed(page, makeFakeDb({ workoutSettings: programSettings() }))
+    await page.goto('/?tab=workouts')
+    const card = page.locator('.week-card')
+    await expect(card.getByRole('heading', { name: 'השבוע' })).toBeVisible()
+
+    const labels = card.locator('.week-dot .visually-hidden')
+    await expect(labels).toHaveCount(7)
+    for (let i = 0; i < 7; i += 1) {
+      const box = await labels.nth(i).boundingBox()
+      expect(box && box.width <= 1 && box.height <= 1, `day label ${i} shows on screen`).toBe(true)
+    }
+
+    // The ring sits beside the text, not above it.
+    const ring = await card.locator('.week-ring').boundingBox()
+    const title = await card.getByRole('heading', { name: 'השבוע' }).boundingBox()
+    expect(ring && title).toBeTruthy()
+    if (ring && title) {
+      expect(ring.y).toBeLessThan(title.y + title.height)
+      expect(ring.y + ring.height).toBeGreaterThan(title.y)
+    }
+  })
+})
