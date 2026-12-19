@@ -13,6 +13,8 @@ import {
 } from '../../lib/workouts/insights'
 import { doneExercises, kneeSummary, logTotals, type LogDay } from '../../lib/workouts/log'
 import { useToast } from '../Toast'
+import { HopTests } from './HopTests'
+import type { HopRow } from '../../lib/workouts/hops'
 import type { ExerciseLog, WorkoutSession, WorkoutSettings } from '../../lib/workouts/today'
 
 /** How far back the log reaches. */
@@ -67,6 +69,7 @@ export function LogView({ settings, today }: { settings: WorkoutSettings; today:
   const { t, language } = useI18n()
   const [days, setDays] = useState<LogDay[] | null>(null)
   const [mornings, setMornings] = useState<workoutApi.MorningRow[]>([])
+  const [hops, setHops] = useState<HopRow[]>([])
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
@@ -90,10 +93,24 @@ export function LogView({ settings, today }: { settings: WorkoutSettings; today:
         if (live) setMornings(rows)
       })
       .catch(() => {})
+    // Hop tests come only once jumps are cleared, and never block the log either.
+    if (settings.jumps_cleared) {
+      workoutApi
+        .fetchHops(settings.program_start)
+        .then((rows) => {
+          if (live) setHops(rows)
+        })
+        .catch(() => {})
+    }
     return () => {
       live = false
     }
-  }, [today, settings.program_start, attempt])
+  }, [today, settings.program_start, settings.jumps_cleared, attempt])
+
+  async function saveHop(row: HopRow) {
+    const saved = await workoutApi.saveHop(settings.user_id, row)
+    setHops((current) => [...current.filter((h) => !(h.tested_on === saved.tested_on && h.test === saved.test)), row])
+  }
 
   if (failed) {
     return (
@@ -130,7 +147,9 @@ export function LogView({ settings, today }: { settings: WorkoutSettings; today:
         </section>
       )}
 
-      <ShareSummary days={days} settings={settings} today={today} mornings={mornings} />
+      {settings.jumps_cleared && <HopTests rows={hops} phase={settings.phase} today={today} onSave={saveHop} />}
+
+      <ShareSummary days={days} settings={settings} today={today} mornings={mornings} hops={hops} />
       <ul className="workout-log-list">
         {days.map((day) => {
           const knee = kneeSummary(day.session)
@@ -226,17 +245,19 @@ function ShareSummary({
   settings,
   today,
   mornings,
+  hops,
 }: {
   days: readonly LogDay[]
   settings: WorkoutSettings
   today: string
   mornings: readonly workoutApi.MorningRow[]
+  hops: readonly HopRow[]
 }) {
   const { t, language } = useI18n()
   const toast = useToast()
 
   async function share() {
-    const summary = physioSummary(days, settings, today, mornings)
+    const summary = physioSummary(days, settings, today, mornings, hops)
     const text = t.workouts.log.summaryText(summary, (iso) => formatDate(iso, language))
     try {
       if (typeof navigator.share === 'function') {

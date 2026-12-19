@@ -3,6 +3,7 @@
 // returns nothing but the signed-in person's own rows.
 
 import { supabase } from '../supabase'
+import type { HopRow } from './hops'
 import { groupLog, type LogDay } from './log'
 import type { DayRecord } from './schedule'
 import { withoutEmpty, type ExerciseLog, type WorkoutSession, type WorkoutSettings } from './today'
@@ -196,4 +197,32 @@ export async function saveMorning(userId: string, date: string, pain: number, mo
     .single()
   if (error) throw error
   return data as MorningRow
+}
+
+/** The hop test results since `from`, oldest first (0007_hop_tests.sql). */
+export async function fetchHops(from: string): Promise<HopRow[]> {
+  const { data, error } = await supabase
+    .from('workout_hop_tests')
+    .select('tested_on, test, left1, left2, right1, right2')
+    .gte('tested_on', from)
+    .order('tested_on', { ascending: true })
+  if (error) throw error
+  return ((data ?? []) as HopRow[]).map((row) => ({
+    ...row,
+    left1: Number(row.left1),
+    left2: row.left2 === null ? null : Number(row.left2),
+    right1: Number(row.right1),
+    right2: row.right2 === null ? null : Number(row.right2),
+  }))
+}
+
+/** Saves one test's result; a second result for the same test that day replaces the first. */
+export async function saveHop(userId: string, row: HopRow): Promise<HopRow> {
+  const { data, error } = await supabase
+    .from('workout_hop_tests')
+    .upsert({ user_id: userId, ...row }, { onConflict: 'user_id,tested_on,test' })
+    .select('tested_on, test, left1, left2, right1, right2')
+    .single()
+  if (error) throw error
+  return data as HopRow
 }

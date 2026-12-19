@@ -786,3 +786,18 @@ text.anim-limit { fill: var(--gold); font-size: 5px; font-weight: 700; }
 .knee-light-green .knee-light-dot { background: var(--accent); }
 .knee-light-yellow .knee-light-dot { background: var(--due); }
 .knee-light-red .knee-light-dot { background: var(--late); }
+
+/* Hop tests (M7). */
+.hop-tests { display: flex; flex-direction: column; gap: 8px; }
+.hop-tests h3 { margin: 0; }
+.hop-target { margin: 0; }
+.hop-target-met { color: var(--accent); font-weight: 600; }
+.hop-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.hop-test { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
+.hop-test-line { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.hop-test-name { font-weight: 600; }
+.hop-result-below { color: var(--late); }
+.hop-enter { align-self: flex-start; }
+.hop-form { display: flex; flex-direction: column; gap: 8px; }
+.hop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hop-actions { display: flex; gap: 8px; }
