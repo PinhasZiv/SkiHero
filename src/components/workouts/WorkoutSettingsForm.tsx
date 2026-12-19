@@ -41,6 +41,7 @@ export function WorkoutSettingsForm({ setup = false, part = 'all' }: { setup?: b
   const [returnDate, setReturnDate] = useState(settings?.return_date ?? '')
   const [trainingDays, setTrainingDays] = useState<number[]>(settings?.training_days ?? DEFAULT_DAYS)
   const [jumpsCleared, setJumpsCleared] = useState(settings?.jumps_cleared ?? false)
+  const [lightWeek, setLightWeek] = useState(settings?.light_week ?? true)
   const [reminder, setReminder] = useState(reminderField(settings?.reminder_hour ?? null, settings?.reminder_minute ?? 0))
   const [busy, setBusy] = useState(false)
   const [tried, setTried] = useState(false)
@@ -70,6 +71,7 @@ export function WorkoutSettingsForm({ setup = false, part = 'all' }: { setup?: b
         phase,
         phase_started_on: phaseStartedOn < programStart ? programStart : phaseStartedOn,
         jumps_cleared: jumpsCleared,
+        light_week: lightWeek,
         ...parseReminderField(reminder),
         training_days: trainingDays,
       })
@@ -131,6 +133,17 @@ export function WorkoutSettingsForm({ setup = false, part = 'all' }: { setup?: b
               ))}
             </div>
           </fieldset>
+
+          <button
+            type="button"
+            className={lightWeek ? 'toggle-row toggle-row-on' : 'toggle-row'}
+            aria-pressed={lightWeek}
+            onClick={() => setLightWeek((on) => !on)}
+          >
+            <span className="toggle-row-box" aria-hidden="true" />
+            <span>{t.workouts.settings.lightWeek}</span>
+          </button>
+          <p className="muted small">{t.workouts.settings.lightWeekHint}</p>
         </>
       )}
 

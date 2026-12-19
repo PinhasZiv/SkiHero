@@ -45,6 +45,7 @@ export interface FakeWorkoutSettings {
   phase: number
   phase_started_on: string
   jumps_cleared: boolean
+  light_week?: boolean
   reminder_hour: number | null
   reminder_minute: number
   training_days: number[]

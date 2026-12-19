@@ -69,6 +69,20 @@ describe('workoutFor', () => {
     expect(workoutFor(phase2, [], '2027-01-03').lightWeek).toBeUndefined()
   })
 
+  it('keeps the full sets in the third week when the light week is switched off', () => {
+    const ladder = new Map([['goblet_box_squat', [] as { feel: 'easy'; light: 'green' }[]]])
+    const squat = (day: ReturnType<typeof workoutFor>) => day.items.find((item) => item.prescription.exercise === 'goblet_box_squat')?.prescription
+    const on = workoutFor(settings({ phase: 2, phase_started_on: '2026-12-20' }), [], '2027-01-03', null, null, ladder)
+    const off = workoutFor(settings({ phase: 2, phase_started_on: '2026-12-20', light_week: false }), [], '2027-01-03', null, null, ladder)
+    expect(on.lightWeek).toBe(true)
+    expect(squat(on)?.dose.en).toBe('2 × 10')
+    expect(off.lightWeek).toBeUndefined()
+    expect(squat(off)?.dose.en).toBe('3 × 10')
+    // An older row with no answer keeps the light week.
+    const missing = workoutFor(settings({ phase: 2, phase_started_on: '2026-12-20', light_week: undefined }), [], '2027-01-03', null, null, ladder)
+    expect(missing.lightWeek).toBe(true)
+  })
+
   it('gives strength on Sunday, with warm-up and flexion work first', () => {
     const day = workoutFor(settings(), [], '2026-12-13')
     expect(day.kind).toBe('A')

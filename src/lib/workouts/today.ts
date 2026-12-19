@@ -18,6 +18,8 @@ export interface WorkoutSettings {
   phase: Phase
   phase_started_on: string
   jumps_cleared: boolean
+  /** The light third week of phases 2 and 3 (0009_light_week.sql). Missing on older rows, which means on. */
+  light_week?: boolean
   reminder_hour: number | null
   reminder_minute: number
   training_days: number[]
@@ -121,7 +123,7 @@ export function workoutFor(
       : { today: weekStart(date), programStart: settings.program_start, records: [] },
   )
   const kind = loggedKind ?? week.days.find((day) => day.date === date)?.session ?? null
-  const lightWeek = isLightWeek(settings.phase, settings.phase_started_on, date)
+  const lightWeek = settings.light_week !== false && isLightWeek(settings.phase, settings.phase_started_on, date)
   const plan = kind ? sessionPlan(settings.phase, kind, settings.jumps_cleared, daysToGoal(date, settings.goal_date)) : null
   if (!kind || !plan) return { date, kind: null, climbing, items: [] }
 

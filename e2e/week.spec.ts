@@ -113,3 +113,21 @@ test('the progress tab opens on the log, with the plan and any date a tap away, 
   await page.goBack()
   await expect(page.locator('.tab-bar').getByRole('button', { name: 'היום' })).toHaveAttribute('aria-current', 'page')
 })
+
+test('two weeks into phase 2 the light week shows, and with the switch off it does not', async ({ page }) => {
+  const started = shift(-14)
+  const phase2 = { program_start: shift(-21), phase: 2, phase_started_on: started, goal_date: shift(60) }
+  // A climb today makes today a balance session, whatever the weekday.
+  await seed(page, makeFakeDb({ workoutSettings: programSettings(phase2), workoutClimbs: [appToday()] }))
+  await page.goto('/?tab=workouts')
+  await expect(page.locator('.workout-light-week')).toHaveText('שבוע קל: סט אחד פחות בכל תרגיל, כדי לתת לגוף להתאושש.')
+})
+
+test('with the light-week switch off, the third week of phase 2 keeps its full sets', async ({ page }) => {
+  const phase2 = { program_start: shift(-21), phase: 2, phase_started_on: shift(-14), goal_date: shift(60), light_week: false }
+  // A climb today makes today a balance session, whatever the weekday.
+  await seed(page, makeFakeDb({ workoutSettings: programSettings(phase2), workoutClimbs: [appToday()] }))
+  await page.goto('/?tab=workouts')
+  await expect(page.locator('.workout-item').first()).toBeVisible()
+  await expect(page.locator('.workout-light-week')).toHaveCount(0)
+})

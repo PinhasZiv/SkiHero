@@ -144,3 +144,17 @@ test('the account screen shows who is signed in, and signing out returns to the 
   await expect(page.getByRole('button', { name: 'כניסה עם Google' })).toBeVisible()
   await expect(page.locator('.tab-bar')).toHaveCount(0)
 })
+
+test('the program page has the light week on by default, and switching it off is saved', async ({ page }) => {
+  const db = makeFakeDb({ workoutSettings: programSettings() })
+  await seed(page, db)
+  await page.goto('/?tab=settings')
+  await page.getByRole('button', { name: /התוכנית/ }).click()
+
+  const lightWeek = page.getByRole('button', { name: 'שבוע קל בשלבים 2 ו-3' })
+  await expect(lightWeek).toHaveAttribute('aria-pressed', 'true')
+  await lightWeek.click()
+  await expect(lightWeek).toHaveAttribute('aria-pressed', 'false')
+  await page.getByRole('button', { name: 'שמירה' }).click()
+  await expect.poll(() => db.workoutSettings?.light_week).toBe(false)
+})
