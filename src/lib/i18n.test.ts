@@ -65,10 +65,10 @@ describe('the product name', () => {
   })
 })
 
-describe('the two tabs', () => {
-  it('are training and settings, in both languages', () => {
-    expect(he.nav).toEqual({ workouts: 'אימון', settings: 'הגדרות' })
-    expect(en.nav).toEqual({ workouts: 'Training', settings: 'Settings' })
+describe('the three tabs', () => {
+  it('are today, progress and settings, in both languages', () => {
+    expect(he.nav).toEqual({ workouts: 'היום', progress: 'התקדמות', settings: 'הגדרות' })
+    expect(en.nav).toEqual({ workouts: 'Today', progress: 'Progress', settings: 'Settings' })
   })
 })
 
