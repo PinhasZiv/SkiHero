@@ -235,7 +235,7 @@ export const en: Strings = {
     },
     journey: {
       aria: (phase: number, days: number) => `Journey to the summit: phase ${phase} of 5, ${days} days to the flight. Open the plan`,
-      daysLabel: (days: number) => (days === 1 ? 'day to the flight' : 'days to the flight'),
+      daysLabel: (days: number): string => (days === 1 ? 'day to the flight' : 'days to the flight'),
       phaseLine: (phase: number, name: string) => `Phase ${phase} of 5 · ${name}`,
       phaseNames: ['Base', 'Strength', 'Power', 'Ski-specific', 'Taper'],
     },

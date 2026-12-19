@@ -235,7 +235,7 @@ export const he = {
     },
     journey: {
       aria: (phase: number, days: number) => `המסע לפסגה: שלב ${phase} מתוך 5, ${days} ימים לטיסה. פתיחת התוכנית`,
-      daysLabel: (days: number) => (days === 1 ? 'יום לטיסה' : 'ימים לטיסה'),
+      daysLabel: (days: number): string => (days === 1 ? 'יום לטיסה' : 'ימים לטיסה'),
       phaseLine: (phase: number, name: string) => `שלב ${phase} מתוך 5 · ${name}`,
       phaseNames: ['בסיס', 'כוח', 'כוח מתפרץ', 'ספציפי לסקי', 'הורדת עומס'],
     },
