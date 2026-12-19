@@ -31,6 +31,8 @@ import { showsMorningCheck } from '../../lib/workouts/schedule'
 import { minutesOfDayIn } from '../../lib/dates'
 import { guidedKey, minutesSince, restoreState, startState, type Feel, type GuidedState } from '../../lib/workouts/guided'
 import { LoggedDay, LogView } from './LogView'
+import { Celebration, WeekCard } from './WeekCard'
+import { celebratedKey, weekProgress, weekStreak } from '../../lib/workouts/week'
 import { DayView, ProgramOverview } from './ProgramView'
 import { TodayReminder } from './TodayReminder'
 
@@ -64,6 +66,9 @@ interface Loaded {
   mornings: workoutApi.MorningRow[]
   /** What was logged yesterday, for the morning question. */
   yesterday: DayRecord['status'] | null
+  /** Logged days and climbs before this week, for the streak. */
+  history: DayRecord[]
+  pastClimbs: string[]
 }
 
 /** A tap on the notification's "another time" opens the app with this. */
@@ -115,6 +120,8 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
   // The guided session on screen, if open; its place is also kept on this device.
   const [guided, setGuided] = useState<GuidedState | null>(null)
   const [feels, setFeels] = useState<Record<string, Feel>>({})
+  const [celebrating, setCelebrating] = useState(false)
+  const endCelebration = useCallback(() => setCelebrating(false), [])
 
   useEffect(() => {
     stripParam(REMINDER_PARAM)
@@ -144,7 +151,7 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
   const load = useCallback(async () => {
     setLoadError(false)
     try {
-      const [climbs, logged, videos, records, remindAt, mornings, lastDay] = await Promise.all([
+      const [climbs, logged, videos, records, remindAt, mornings, lastDay, history, pastClimbs] = await Promise.all([
         workoutApi.fetchClimbs(weekStart(today), addDays(today, 14)),
         workoutApi.fetchSession(today),
         workoutApi.fetchVideoLinks(),
@@ -154,6 +161,9 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
         // The morning question is a nicety too: it never blocks the workout.
         workoutApi.fetchMornings(addDays(today, -8), today).catch(() => []),
         workoutApi.fetchDayRecords(addDays(today, -1), today).catch(() => []),
+        // The streak is a nicety as well.
+        workoutApi.fetchDayRecords(settings.program_start, weekStart(today)).catch(() => []),
+        workoutApi.fetchClimbs(settings.program_start, addDays(weekStart(today), -1)).catch(() => []),
       ])
       setLoaded({
         climbs,
@@ -164,13 +174,15 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
         remindAt,
         mornings,
         yesterday: lastDay.find((record) => record.date === addDays(today, -1))?.status ?? null,
+        history,
+        pastClimbs,
       })
       setReopened(false)
       setTicked(new Set((logged?.logs ?? []).filter((log) => log.sets_done > 0).map((log) => log.exercise_id)))
     } catch {
       setLoadError(true)
     }
-  }, [today])
+  }, [today, settings.program_start])
 
   useEffect(() => {
     void load()
@@ -231,6 +243,9 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
   // A logged day reads as finished: its summary, not the list to tick.
   const closed = logged !== null && !reopened
   const closedNext = closed ? nextWorkout(settings, loaded.climbs, today, loaded.records) : null
+  const weekRecords: DayRecord[] = loaded.session ? [...loaded.records, { date: today, status: loaded.session.status }] : loaded.records
+  const week = weekProgress(settings, loaded.climbs, weekRecords, today)
+  const streak = weekStreak(settings, [...loaded.pastClimbs, ...loaded.climbs], [...loaded.history, ...weekRecords], today)
   const doneCount = day.items.filter((item) => ticked.has(item.prescription.exercise)).length
   const todayMorning = loaded.mornings.find((m) => m.check_on === today) ?? null
   const baseline = morningBaseline(
@@ -347,7 +362,13 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
     if (!status) return
     await record(status, answers)
     setCheckingIn(false)
-    toast.show(t.workouts.saved)
+    // A small celebration, once a day: a reload or a second save does not repeat it.
+    if (readStored(celebratedKey(today)) === null) {
+      writeStored(celebratedKey(today), '1')
+      setCelebrating(true)
+    } else {
+      toast.show(t.workouts.saved)
+    }
   }
 
   async function skip() {
@@ -439,6 +460,7 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
 
       {asksMorning && <MorningCheck onSave={saveMorning} />}
       {morningLight && <KneeLightCard light={morningLight} />}
+      {state === 'active' && <WeekCard week={week} streak={streak} />}
 
       {stop && (
         <section className="card card-warning" role="alert">
@@ -629,6 +651,7 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
       )}
 
       {checkingIn && <CheckInSheet onSave={finish} onCancel={() => setCheckingIn(false)} />}
+      {celebrating && <Celebration week={week} onDone={endCelebration} />}
     </div>
   )
 }

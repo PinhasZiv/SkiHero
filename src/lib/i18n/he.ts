@@ -10,6 +10,7 @@
 
 import type { HopTest } from '../workouts/hops'
 import type { PhysioSummary } from '../workouts/insights'
+import type { DayMark } from '../workouts/week'
 
 /** The hop tests' names, also used in the physio summary. */
 const HOP_NAMES: Record<HopTest, string> = {
@@ -195,6 +196,21 @@ export const he = {
       cancel: 'ביטול',
       needBoth: 'צריך לפחות ניסיון אחד לכל רגל, במספר גדול מאפס.',
       saved: 'המדידה נשמרה',
+    },
+    week: {
+      title: 'השבוע',
+      count: (done: number, planned: number) => `${done} מתוך ${planned} אימונים`,
+      daysLabel: 'ימי השבוע',
+      marks: {
+        done: 'בוצע',
+        partial: 'בוצע חלקית',
+        skipped: 'דילוג',
+        planned: 'מתוכנן',
+        missed: 'הוחמץ',
+        rest: 'מנוחה',
+      } as Record<DayMark, string>,
+      streak: (weeks: number) => (weeks === 1 ? 'שבוע אחד ברצף עם 80% מהאימונים' : `${weeks} שבועות ברצף עם 80% מהאימונים`),
+      celebrate: (done: number, planned: number) => `כל הכבוד! ${done} מתוך ${planned} אימונים השבוע.`,
     },
     morning: {
       title: 'איך הברך הבוקר?',

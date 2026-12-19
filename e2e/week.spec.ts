@@ -1,0 +1,58 @@
+import { expect, test } from '@playwright/test'
+import { appToday, programSettings, seed, shift } from './support/fixtures'
+import { makeFakeDb, type FakeWorkoutSession } from './support/mockSupabase'
+
+// The week at a glance: a ring of sessions done out of planned, the streak
+// of weeks with 80% done, and a small celebration once after a session.
+
+function weekday(): number {
+  const [y, m, d] = appToday().split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay()
+}
+
+function session(id: string, on: string): FakeWorkoutSession {
+  return { id, session_on: on, session_kind: 'D', phase: 1, status: 'done', pain: 0, new_swelling: false, gave_way: false, note: null }
+}
+
+test('finishing a session fills the week ring and celebrates once, not again after a reload', async ({ page }) => {
+  // A climbing day is the short balance session whatever the weekday.
+  const db = makeFakeDb({ workoutSettings: programSettings(), workoutClimbs: [appToday()] })
+  await seed(page, db)
+  await page.goto('/?tab=workouts')
+
+  const card = page.locator('.week-card')
+  await expect(card.getByRole('heading', { name: 'השבוע' })).toBeVisible()
+  await expect(card.getByTestId('week-count')).toHaveText(/^0 מתוך \d+ אימונים$/)
+  await expect(card.locator('.week-streak')).toHaveCount(0)
+
+  await page.getByRole('checkbox', { name: /^אופניים נייחים/ }).click()
+  await page.getByRole('button', { name: 'סיום ובדיקת ברך' }).click()
+  const checkIn = page.getByRole('dialog', { name: 'איך הברך אחרי האימון?' })
+  await checkIn.getByRole('radio', { name: '0', exact: true }).click()
+  await checkIn.getByRole('button', { name: 'שמירה' }).click()
+
+  await expect(page.locator('.celebration-text')).toHaveText(/^כל הכבוד! 1 מתוך \d+ אימונים השבוע\.$/)
+  await expect(card.getByTestId('week-count')).toHaveText(/^1 מתוך \d+ אימונים$/)
+  await expect(page.locator('.celebration')).toHaveCount(0, { timeout: 6000 })
+
+  await page.reload()
+  await expect(page.locator('.day-closed')).toBeVisible()
+  await expect(page.locator('.week-card').getByTestId('week-count')).toHaveText(/^1 מתוך \d+ אימונים$/)
+  await expect(page.locator('.celebration')).toHaveCount(0)
+})
+
+test('a full week before this one shows a one-week streak', async ({ page }) => {
+  const lastSunday = shift(-weekday() - 7)
+  const offset = (n: number) => {
+    const [y, m, d] = lastSunday.split('-').map(Number)
+    return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
+  }
+  // Training every day: the week holds A, D, B, D and C, Sunday to Thursday.
+  const db = makeFakeDb({
+    workoutSettings: programSettings({ program_start: lastSunday, phase_started_on: lastSunday }),
+    workoutSessions: [0, 1, 2, 3, 4].map((n) => session(`ws-${n}`, offset(n))),
+  })
+  await seed(page, db)
+  await page.goto('/?tab=workouts')
+  await expect(page.locator('.week-card .week-streak')).toHaveText('שבוע אחד ברצף עם 80% מהאימונים')
+})
