@@ -22,7 +22,8 @@ export const en: Strings = {
   appName: 'SkiHero',
 
   nav: {
-    workouts: 'Training',
+    workouts: 'Today',
+    progress: 'Progress',
     settings: 'Settings',
   },
 

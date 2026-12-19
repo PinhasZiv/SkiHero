@@ -94,3 +94,22 @@ test('the journey to the summit shows the days to the flight and opens the whole
   await journey.click()
   await expect(page.getByRole('heading', { name: 'בכל אימון, לפני התרגילים של היום' })).toBeVisible()
 })
+
+test('the progress tab opens on the log, with the plan and any date a tap away, and back returns to today', async ({ page }) => {
+  await seed(page, makeFakeDb({ workoutSettings: programSettings() }))
+  await page.goto('/?tab=workouts')
+  // Today's screen has no view switch of its own any more.
+  await expect(page.locator('.workout-views')).toHaveCount(0)
+
+  await page.locator('.tab-bar').getByRole('button', { name: 'התקדמות' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'התקדמות' })).toBeVisible()
+  const views = page.locator('.workout-views')
+  await expect(views.getByRole('button')).toHaveText(['יומן', 'כל התוכנית', 'לפי תאריך'])
+  await expect(views.getByRole('button', { name: 'יומן' })).toHaveAttribute('aria-pressed', 'true')
+
+  await views.getByRole('button', { name: 'כל התוכנית' }).click()
+  await expect(page.getByRole('heading', { name: 'בכל אימון, לפני התרגילים של היום' })).toBeVisible()
+
+  await page.goBack()
+  await expect(page.locator('.tab-bar').getByRole('button', { name: 'היום' })).toHaveAttribute('aria-current', 'page')
+})

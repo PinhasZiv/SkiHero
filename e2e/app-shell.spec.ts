@@ -3,7 +3,7 @@ import { programSettings, seed } from './support/fixtures'
 import { installSupabaseMock, makeFakeDb } from './support/mockSupabase'
 
 // What SkiHero is, before and after signing in: its name, the sign-in screen,
-// and the two tabs - nothing left of the app it was cut from.
+// and the three tabs - nothing left of the app it was cut from.
 
 test('the page is titled and described as SkiHero, a ski training app', async ({ page }) => {
   await page.goto('/')
@@ -33,13 +33,13 @@ test('signed out in English, the same screen in English, left to right', async (
   await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible()
 })
 
-test('signed in, the app bar says SkiHero and there are exactly two tabs: training and settings', async ({ page }) => {
+test('signed in, the app bar says SkiHero and there are exactly three tabs: today, progress and settings', async ({ page }) => {
   await seed(page, makeFakeDb({ workoutSettings: programSettings() }))
   await page.goto('/')
   await expect(page.locator('.app-title')).toHaveText('SkiHero')
   const tabs = page.locator('.tab-bar .tab')
-  await expect(tabs).toHaveCount(2)
-  await expect(tabs).toHaveText(['אימון', 'הגדרות'])
+  await expect(tabs).toHaveCount(3)
+  await expect(tabs).toHaveText(['היום', 'התקדמות', 'הגדרות'])
   // Training is the main screen.
   await expect(tabs.first()).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('heading', { level: 1, name: 'אימון' })).toBeVisible()

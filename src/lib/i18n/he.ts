@@ -25,7 +25,8 @@ export const he = {
   appName: 'SkiHero',
 
   nav: {
-    workouts: 'אימון',
+    workouts: 'היום',
+    progress: 'התקדמות',
     settings: 'הגדרות',
   },
 

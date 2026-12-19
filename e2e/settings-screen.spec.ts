@@ -112,13 +112,13 @@ test('switching the language to English flips the whole app to English, left to 
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await expect(page.getByRole('heading', { level: 1, name: 'Language' })).toBeVisible()
-  await expect(page.locator('.tab-bar')).toContainText('Training')
+  await expect(page.locator('.tab-bar')).toContainText('Progress')
   await expect(page.locator('.tab-bar')).toContainText('Settings')
   await expect.poll(() => db.profile.language).toBe('en')
   expect(await page.evaluate(() => localStorage.getItem('skihero.language'))).toBe('en')
 
   // The training tab follows.
-  await page.locator('.tab-bar').getByRole('button', { name: 'Training' }).click()
+  await page.locator('.tab-bar').getByRole('button', { name: 'Today' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Training' })).toBeVisible()
   await expect(page.getByText(/Phase 1 · 60 days to the target date/)).toBeVisible()
 

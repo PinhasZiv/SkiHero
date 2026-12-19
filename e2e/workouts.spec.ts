@@ -53,7 +53,7 @@ test('a first run shows the setup form, and saving it opens today\'s workout', a
   await seed(page, db)
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1, name: SETUP_TITLE })).toBeVisible()
-  await expect(page.locator('.tab-bar').getByRole('button', { name: 'אימון' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('.tab-bar').getByRole('button', { name: 'היום' })).toHaveAttribute('aria-current', 'page')
   // Saving is what switches the program on, so there is no switch here.
   await expect(page.getByRole('button', { name: /התוכנית פעילה/ })).toHaveCount(0)
 
@@ -98,7 +98,7 @@ test('switching the program off in Settings brings the setup form back, and savi
   await expect(page.getByText('ההגדרות נשמרו')).toBeVisible()
   expect(db.workoutSettings?.enabled).toBe(false)
 
-  await page.locator('.tab-bar').getByRole('button', { name: 'אימון' }).click()
+  await page.locator('.tab-bar').getByRole('button', { name: 'היום' }).click()
   await expect(page.getByRole('heading', { level: 1, name: SETUP_TITLE })).toBeVisible()
   await expect(page.getByText('התוכנית כבויה כרגע. שמירה מפעילה אותה מחדש.')).toBeVisible()
   await expect(page.locator('.workout-item')).toHaveCount(0)
@@ -320,6 +320,7 @@ test('a date two weeks ahead shows its session, in the phase the calendar expect
   const db = makeFakeDb({ workoutSettings: settings(), workoutClimbs: [later] })
   await seed(page, db)
   await page.goto('/?tab=workouts')
+  await page.locator('.tab-bar').getByRole('button', { name: 'התקדמות' }).click()
   await page.getByRole('button', { name: 'לפי תאריך' }).click()
   await expect(page.getByRole('button', { name: 'לפי תאריך' })).toHaveAttribute('aria-pressed', 'true')
 
@@ -334,9 +335,9 @@ test('a date two weeks ahead shows its session, in the phase the calendar expect
   await expect(page.getByRole('dialog', { name: 'כיפוף על כיסא עם כרית' })).toBeVisible()
   await page.keyboard.press('Escape')
 
-  const todayView = page.locator('.workout-views').getByRole('button', { name: 'היום' })
-  await todayView.click()
-  await expect(todayView).toHaveAttribute('aria-pressed', 'true')
+  const todayTab = page.locator('.tab-bar').getByRole('button', { name: 'היום', exact: true })
+  await todayTab.click()
+  await expect(todayTab).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('.workout-day-preview')).toHaveCount(0)
 })
 
@@ -361,6 +362,7 @@ test('a past date shows what was logged that day', async ({ page }) => {
   })
   await seed(page, db)
   await page.goto('/?tab=workouts')
+  await page.locator('.tab-bar').getByRole('button', { name: 'התקדמות' }).click()
   await page.getByRole('button', { name: 'לפי תאריך' }).click()
   await page.getByLabel('תאריך', { exact: true }).fill(yesterday)
   const preview = page.locator('.workout-day-preview')
@@ -376,6 +378,7 @@ test('the whole plan lists each phase, marks the current one, and opens a sessio
   const db = makeFakeDb({ workoutSettings: settings() })
   await seed(page, db)
   await page.goto('/?tab=workouts')
+  await page.locator('.tab-bar').getByRole('button', { name: 'התקדמות' }).click()
   await page.getByRole('button', { name: 'כל התוכנית' }).click()
 
   const overview = page.locator('.workout-overview')
@@ -437,6 +440,7 @@ test('an exercise\'s details show a looping drawing with its knee limit, and it 
   const db = makeFakeDb({ workoutSettings: settings() })
   await seed(page, db)
   await page.goto('/?tab=workouts')
+  await page.locator('.tab-bar').getByRole('button', { name: 'התקדמות' }).click()
   await page.getByRole('button', { name: 'כל התוכנית' }).click()
   const phase2 = page.locator('.workout-overview .workout-phase').nth(1)
   await phase2.locator('summary', { hasText: 'אימון כוח A' }).click()

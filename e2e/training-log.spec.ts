@@ -27,6 +27,7 @@ test('the log lists each logged day with its knee check, and opens to the exerci
   })
   await seed(page, db)
   await page.goto('/?tab=workouts')
+  await page.locator('.tab-bar').getByRole('button', { name: 'התקדמות' }).click()
   await page.getByRole('button', { name: 'יומן' }).click()
 
   await expect(page.getByText('החודשיים האחרונים · 1 מלאים · 1 חלקיים · 1 דילוגים')).toBeVisible()
@@ -57,6 +58,7 @@ test('the log lists each logged day with its knee check, and opens to the exerci
 test('before anything is logged, the log says how a day gets there', async ({ page }) => {
   await seed(page, makeFakeDb({ workoutSettings: programSettings() }))
   await page.goto('/?tab=workouts')
+  await page.locator('.tab-bar').getByRole('button', { name: 'התקדמות' }).click()
   await page.getByRole('button', { name: 'יומן' }).click()
   await expect(page.getByText('עוד לא נרשם אף אימון. אחרי אימון ובדיקת ברך, היום יופיע כאן.')).toBeVisible()
 })
@@ -72,6 +74,7 @@ test('a session finished today shows in the log straight away', async ({ page })
   await checkIn.getByRole('button', { name: 'שמירה' }).click()
   await expect(page.locator('.day-closed')).toBeVisible()
 
+  await page.locator('.tab-bar').getByRole('button', { name: 'התקדמות' }).click()
   await page.getByRole('button', { name: 'יומן' }).click()
   await expect(page.locator('.workout-log-day')).toHaveCount(1)
   await page.locator('.workout-log-day summary').click()
@@ -91,6 +94,7 @@ test('the log shows a knee pain chart, the phase readiness, and copies a summary
   await seed(page, db)
   await page.addInitScript(() => { Object.defineProperty(navigator, 'share', { value: undefined }) })
   await page.goto('/?tab=workouts')
+  await page.locator('.tab-bar').getByRole('button', { name: 'התקדמות' }).click()
   await page.getByRole('button', { name: 'יומן' }).click()
 
   const bars = page.getByTestId('trend-bar')
@@ -116,6 +120,7 @@ test('hop tests: entering two tries a leg shows the left leg against the right a
   })
   await seed(page, db)
   await page.goto('/?tab=workouts')
+  await page.locator('.tab-bar').getByRole('button', { name: 'התקדמות' }).click()
   await page.getByRole('button', { name: 'יומן' }).click()
 
   const card = page.locator('.hop-tests')
@@ -156,6 +161,7 @@ test('no hop tests before jumps are cleared', async ({ page }) => {
   })
   await seed(page, db)
   await page.goto('/?tab=workouts')
+  await page.locator('.tab-bar').getByRole('button', { name: 'התקדמות' }).click()
   await page.getByRole('button', { name: 'יומן' }).click()
   await expect(page.locator('.workout-log-day')).toHaveCount(1)
   await expect(page.locator('.hop-tests')).toHaveCount(0)
