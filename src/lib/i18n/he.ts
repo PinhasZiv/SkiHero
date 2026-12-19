@@ -168,6 +168,19 @@ export const he = {
       note: 'הערה (לא חובה)',
       save: 'שמירה',
     },
+    morning: {
+      title: 'איך הברך הבוקר?',
+      body: 'שאלה אחת אחרי האימון של אתמול: מה שקובע הוא אם הכאב נרגע עד הבוקר.',
+      pain: 'כאב בברך עכשיו (0 עד 10)',
+      swelling: 'נפוחה יותר מאתמול',
+      save: 'שמירה',
+      saved: 'נשמר. תודה!',
+      lights: {
+        green: { title: 'הברך רגועה', advice: 'אפשר להמשיך כרגיל, ואם תרגיל היה קל מדי לעלות בו מדרגה.' },
+        yellow: { title: 'הברך קצת רגישה', advice: 'באימון הבא אותו מינון עם סט אחד פחות, ובלי לעלות מדרגה.' },
+        red: { title: 'הברך שלחה סימן אזהרה', advice: 'בלי תרגילי כוח עד שמדברים עם הפיזיותרפיסט. אפשר תרגילי ניידות קלים.' },
+      } as Record<'green' | 'yellow' | 'red', { title: string; advice: string }>,
+    },
     guided: {
       start: 'התחלת אימון מודרך',
       resume: 'המשך האימון המודרך',
@@ -269,6 +282,10 @@ export const he = {
             : 'לא נרשמו בדיקות ברך',
           `נפיחות חדשה: ${s.swellingDays} ימים · בריחה של הברך: ${s.gaveWayDays} ימים`,
           s.warningDays.length > 0 ? `ימים עם סימן אזהרה: ${s.warningDays.map(date).join(', ')}` : 'בלי ימים עם סימן אזהרה',
+          s.mornings > 0
+            ? `כאב בבוקר שאחרי: ממוצע ${s.avgMorningPain} מתוך 10 (${s.mornings} בקרים) · נפיחות בבוקר: ${s.morningSwellingDays} ימים`
+            : 'לא נרשמו בדיקות בוקר',
+          ...(s.avgEffort !== null ? [`מאמץ ממוצע: ${s.avgEffort} מתוך 5`] : []),
           ...(s.notes.length > 0 ? ['הערות:', ...s.notes.map((n) => `- ${date(n.date)}: ${n.text}`)] : []),
         ].join('\n'),
     },

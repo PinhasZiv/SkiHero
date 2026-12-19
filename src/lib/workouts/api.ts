@@ -167,3 +167,33 @@ export async function fetchLog(from: string, to: string): Promise<LogDay[]> {
   if (logs.error) throw logs.error
   return groupLog(sessions, (logs.data ?? []) as (ExerciseLog & { session_id: string })[])
 }
+
+/** A morning knee answer (0006_morning_checks.sql). */
+export interface MorningRow {
+  check_on: string
+  pain: number
+  more_swelling: boolean
+}
+
+/** The morning answers from `from` to `to`, oldest first. */
+export async function fetchMornings(from: string, to: string): Promise<MorningRow[]> {
+  const { data, error } = await supabase
+    .from('workout_morning_checks')
+    .select('check_on, pain, more_swelling')
+    .gte('check_on', from)
+    .lte('check_on', to)
+    .order('check_on', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as MorningRow[]
+}
+
+/** Saves today's morning answer; a second answer the same day replaces the first. */
+export async function saveMorning(userId: string, date: string, pain: number, moreSwelling: boolean): Promise<MorningRow> {
+  const { data, error } = await supabase
+    .from('workout_morning_checks')
+    .upsert({ user_id: userId, check_on: date, pain, more_swelling: moreSwelling }, { onConflict: 'user_id,check_on' })
+    .select('check_on, pain, more_swelling')
+    .single()
+  if (error) throw error
+  return data as MorningRow
+}

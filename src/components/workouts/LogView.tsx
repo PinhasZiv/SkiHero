@@ -66,6 +66,7 @@ export function LoggedDay({ session, logs }: { session: WorkoutSession; logs: re
 export function LogView({ settings, today }: { settings: WorkoutSettings; today: string }) {
   const { t, language } = useI18n()
   const [days, setDays] = useState<LogDay[] | null>(null)
+  const [mornings, setMornings] = useState<workoutApi.MorningRow[]>([])
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
@@ -82,6 +83,13 @@ export function LogView({ settings, today }: { settings: WorkoutSettings; today:
       .catch(() => {
         if (live) setFailed(true)
       })
+    // The morning answers only add to the hint and the summary: never block the log on them.
+    workoutApi
+      .fetchMornings(from, today)
+      .then((rows) => {
+        if (live) setMornings(rows)
+      })
+      .catch(() => {})
     return () => {
       live = false
     }
@@ -102,7 +110,7 @@ export function LogView({ settings, today }: { settings: WorkoutSettings; today:
 
   const totals = logTotals(days)
   const trend = kneeTrend(days, days[days.length - 1].session.session_on, today)
-  const readiness = phaseReadiness(days, settings, today)
+  const readiness = phaseReadiness(days, settings, today, mornings)
   return (
     <div className="workout-log">
       <p className="muted small">
@@ -122,7 +130,7 @@ export function LogView({ settings, today }: { settings: WorkoutSettings; today:
         </section>
       )}
 
-      <ShareSummary days={days} settings={settings} today={today} />
+      <ShareSummary days={days} settings={settings} today={today} mornings={mornings} />
       <ul className="workout-log-list">
         {days.map((day) => {
           const knee = kneeSummary(day.session)
@@ -213,12 +221,22 @@ export function KneeTrendChart({ points }: { points: readonly TrendPoint[] }) {
 }
 
 /** Shares, or copies, a plain-text summary of the last four weeks for the physio. */
-function ShareSummary({ days, settings, today }: { days: readonly LogDay[]; settings: WorkoutSettings; today: string }) {
+function ShareSummary({
+  days,
+  settings,
+  today,
+  mornings,
+}: {
+  days: readonly LogDay[]
+  settings: WorkoutSettings
+  today: string
+  mornings: readonly workoutApi.MorningRow[]
+}) {
   const { t, language } = useI18n()
   const toast = useToast()
 
   async function share() {
-    const summary = physioSummary(days, settings, today)
+    const summary = physioSummary(days, settings, today, mornings)
     const text = t.workouts.log.summaryText(summary, (iso) => formatDate(iso, language))
     try {
       if (typeof navigator.share === 'function') {

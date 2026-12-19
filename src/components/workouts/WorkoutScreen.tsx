@@ -25,6 +25,10 @@ import { useToast } from '../Toast'
 import { CheckInSheet, type CheckInAnswers } from './CheckInSheet'
 import { ExerciseSheet } from './ExerciseSheet'
 import { GuidedSession } from './GuidedSession'
+import { KneeLightCard, MorningCheck } from './MorningCheck'
+import { kneeLight, morningBaseline } from '../../lib/workouts/knee'
+import { showsMorningCheck } from '../../lib/workouts/schedule'
+import { minutesOfDayIn } from '../../lib/dates'
 import { guidedKey, minutesSince, restoreState, startState, type Feel, type GuidedState } from '../../lib/workouts/guided'
 import { LoggedDay, LogView } from './LogView'
 import { DayView, ProgramOverview } from './ProgramView'
@@ -56,6 +60,10 @@ interface Loaded {
   logs: ExerciseLog[]
   /** Today's reminder, moved for today only; null keeps the usual times. */
   remindAt: number | null
+  /** The last week's morning knee answers, oldest first. */
+  mornings: workoutApi.MorningRow[]
+  /** What was logged yesterday, for the morning question. */
+  yesterday: DayRecord['status'] | null
 }
 
 /** A tap on the notification's "another time" opens the app with this. */
@@ -136,15 +144,27 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
   const load = useCallback(async () => {
     setLoadError(false)
     try {
-      const [climbs, logged, videos, records, remindAt] = await Promise.all([
+      const [climbs, logged, videos, records, remindAt, mornings, lastDay] = await Promise.all([
         workoutApi.fetchClimbs(weekStart(today), addDays(today, 14)),
         workoutApi.fetchSession(today),
         workoutApi.fetchVideoLinks(),
         workoutApi.fetchDayRecords(weekStart(today), today),
         // Today's moved reminder is a nicety: failing to read it never blocks the workout.
         workoutApi.fetchReminderOverride(today).catch(() => null),
+        // The morning question is a nicety too: it never blocks the workout.
+        workoutApi.fetchMornings(addDays(today, -8), today).catch(() => []),
+        workoutApi.fetchDayRecords(addDays(today, -1), today).catch(() => []),
       ])
-      setLoaded({ climbs, session: logged?.session ?? null, videos, records, logs: logged?.logs ?? [], remindAt })
+      setLoaded({
+        climbs,
+        session: logged?.session ?? null,
+        videos,
+        records,
+        logs: logged?.logs ?? [],
+        remindAt,
+        mornings,
+        yesterday: lastDay.find((record) => record.date === addDays(today, -1))?.status ?? null,
+      })
       setReopened(false)
       setTicked(new Set((logged?.logs ?? []).filter((log) => log.sets_done > 0).map((log) => log.exercise_id)))
     } catch {
@@ -212,6 +232,31 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
   const closed = logged !== null && !reopened
   const closedNext = closed ? nextWorkout(settings, loaded.climbs, today, loaded.records) : null
   const doneCount = day.items.filter((item) => ticked.has(item.prescription.exercise)).length
+  const todayMorning = loaded.mornings.find((m) => m.check_on === today) ?? null
+  const baseline = morningBaseline(
+    loaded.mornings
+      .filter((m) => m.check_on < today)
+      .slice(-7)
+      .map((m) => m.pain),
+  )
+  const asksMorning = showsMorningCheck({
+    active: state === 'active',
+    yesterday: loaded.yesterday,
+    answered: todayMorning !== null,
+    localMinutes: minutesOfDayIn(profile?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone),
+  })
+  // This morning's answer shows its light until the day's session is logged.
+  const morningLight =
+    todayMorning && !logged ? kneeLight(null, { pain: todayMorning.pain, moreSwelling: todayMorning.more_swelling }, baseline) : null
+  // After the knee check: green or yellow says what next; red has its own card above.
+  const sessionLight =
+    logged && logged.status !== 'skipped' && logged.pain !== null
+      ? kneeLight(
+          { pain: logged.pain, newSwelling: logged.new_swelling === true, gaveWay: logged.gave_way === true },
+          todayMorning ? { pain: todayMorning.pain, moreSwelling: todayMorning.more_swelling } : null,
+          baseline,
+        )
+      : null
 
   function toggle(exerciseId: string) {
     setTicked((current) => {
@@ -318,6 +363,14 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
     }
   }
 
+  async function saveMorning(pain: number, moreSwelling: boolean) {
+    const row = await workoutApi.saveMorning(userId, today, pain, moreSwelling)
+    setLoaded((current) =>
+      current ? { ...current, mornings: [...current.mornings.filter((m) => m.check_on !== today), row] } : current,
+    )
+    toast.show(t.workouts.morning.saved)
+  }
+
   async function moveReminder(remindAt: number) {
     await workoutApi.setReminderOverride(userId, today, remindAt)
     setLoaded((current) => (current ? { ...current, remindAt } : current))
@@ -384,6 +437,9 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
       <Header settings={settings} today={today} />
       {viewPicker}
 
+      {asksMorning && <MorningCheck onSave={saveMorning} />}
+      {morningLight && <KneeLightCard light={morningLight} />}
+
       {stop && (
         <section className="card card-warning" role="alert">
           <h3>{t.workouts.stopTitle}</h3>
@@ -426,6 +482,7 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
           <h2 className="workout-title">{t.workouts.kindName[logged.session_kind]}</h2>
           <p className="status status-ok">{t.workouts.status[logged.status]}</p>
           <LoggedDay session={logged} logs={loaded.logs} />
+          {sessionLight && sessionLight.light !== 'red' && <KneeLightCard light={sessionLight} />}
           {closedNext?.kind && (
             <p>{t.workouts.nextWorkout(t.workouts.kindName[closedNext.kind], relativeDay(closedNext.date, today, language))}</p>
           )}
