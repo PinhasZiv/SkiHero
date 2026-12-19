@@ -32,6 +32,16 @@ const settings = (overrides: Partial<WorkoutSettings> = {}): WorkoutSettings => 
   ...overrides,
 })
 
+describe('settingsProblem and the return date', () => {
+  it('takes no return date, and wants one given to come after the target date', () => {
+    const base = { program_start: '2026-12-14', goal_date: '2027-02-28', training_days: [0] }
+    expect(settingsProblem(base)).toBeNull()
+    expect(settingsProblem({ ...base, return_date: '' })).toBeNull()
+    expect(settingsProblem({ ...base, return_date: '2027-03-07' })).toBeNull()
+    expect(settingsProblem({ ...base, return_date: '2027-02-28' })).toBe('returnBeforeGoal')
+  })
+})
+
 describe('workoutFor', () => {
   it('in the taper\'s last three days gives the light session', () => {
     const taper = settings({ phase: 5, goal_date: '2027-02-23', phase_started_on: '2027-02-13', jumps_cleared: true })

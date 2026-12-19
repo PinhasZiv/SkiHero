@@ -13,6 +13,8 @@ export interface WorkoutSettings {
   enabled: boolean
   program_start: string
   goal_date: string
+  /** The day back from the ski trip (0008_ski_week.sql); the ski week runs from goal_date to the day before. */
+  return_date?: string | null
   phase: Phase
   phase_started_on: string
   jumps_cleared: boolean
@@ -220,13 +222,19 @@ export function parseReminderField(value: string): { reminder_hour: number | nul
   return { reminder_hour: hour, reminder_minute: minute }
 }
 
-export type SettingsProblem = 'goalMissing' | 'goalBeforeStart' | 'noDays' | null
+export type SettingsProblem = 'goalMissing' | 'goalBeforeStart' | 'noDays' | 'returnBeforeGoal' | null
 
 /** Why a settings form cannot be saved yet, or null when it can. */
-export function settingsProblem(input: { program_start: string; goal_date: string; training_days: readonly number[] }): SettingsProblem {
+export function settingsProblem(input: {
+  program_start: string
+  goal_date: string
+  training_days: readonly number[]
+  return_date?: string | null
+}): SettingsProblem {
   if (!input.goal_date) return 'goalMissing'
   if (!input.program_start || input.goal_date <= input.program_start) return 'goalBeforeStart'
   if (input.training_days.length === 0) return 'noDays'
+  if (input.return_date && input.return_date <= input.goal_date) return 'returnBeforeGoal'
   return null
 }
 

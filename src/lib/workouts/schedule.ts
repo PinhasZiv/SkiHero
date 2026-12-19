@@ -2,3 +2,4 @@
 // same weekly layout - the one place the app depends on server code.
 export * from '../../../supabase/functions/_shared/workoutSchedule.ts'
 export * from '../../../supabase/functions/_shared/morningCheck.ts'
+export * from '../../../supabase/functions/_shared/tripReminders.ts'

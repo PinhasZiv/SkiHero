@@ -834,3 +834,8 @@ text.anim-limit { fill: var(--gold); font-size: 5px; font-weight: 700; }
 .workout-item-cue { display: block; font-size: 0.82rem; color: var(--text-muted); }
 .guided-cue { margin: 0; }
 >>>>>>> 5351854 (Stage 4c: a three-step ladder for each exercise inside a phase)
+
+/* The ski week (L5). */
+.ski-day { display: flex; flex-direction: column; gap: 8px; }
+.ski-warmup { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 4px; }
+.trip-summary p { margin: 4px 0; }

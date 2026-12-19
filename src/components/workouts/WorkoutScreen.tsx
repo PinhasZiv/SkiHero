@@ -32,6 +32,8 @@ import { minutesOfDayIn } from '../../lib/dates'
 import { guidedKey, minutesSince, restoreState, startState, type Feel, type GuidedState } from '../../lib/workouts/guided'
 import { LoggedDay, LogView } from './LogView'
 import { Celebration, WeekCard } from './WeekCard'
+import { SkiDayCard, TripSummaryCard } from './SkiWeek'
+import { showsTripSummary, tripDay, tripSummary } from '../../lib/workouts/trip'
 import { celebratedKey, weekProgress, weekStreak } from '../../lib/workouts/week'
 import { levelHistory, type LevelEntry } from '../../lib/workouts/progression'
 import { DayView, ProgramOverview } from './ProgramView'
@@ -72,6 +74,8 @@ interface Loaded {
   pastClimbs: string[]
   /** Each exercise's sessions this phase, for its ladder. */
   ladder: Map<string, LevelEntry[]>
+  /** The ski week's end-of-day checks, once the trip has begun. */
+  skiDays: workoutApi.SkiDayRow[]
 }
 
 /** A tap on the notification's "another time" opens the app with this. */
@@ -124,6 +128,7 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
   const [guided, setGuided] = useState<GuidedState | null>(null)
   const [feels, setFeels] = useState<Record<string, Feel>>({})
   const [celebrating, setCelebrating] = useState(false)
+  const [skiCheck, setSkiCheck] = useState(false)
   const endCelebration = useCallback(() => setCelebrating(false), [])
 
   useEffect(() => {
@@ -154,7 +159,7 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
   const load = useCallback(async () => {
     setLoadError(false)
     try {
-      const [climbs, logged, videos, records, remindAt, mornings, lastDay, history, pastClimbs, phaseDays, phaseMornings] = await Promise.all([
+      const [climbs, logged, videos, records, remindAt, mornings, lastDay, history, pastClimbs, phaseDays, phaseMornings, skiDays] = await Promise.all([
         workoutApi.fetchClimbs(weekStart(today), addDays(today, 14)),
         workoutApi.fetchSession(today),
         workoutApi.fetchVideoLinks(),
@@ -170,6 +175,9 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
         // The ladder only adjusts the doses: without it the plan stays as written.
         workoutApi.fetchLog(settings.phase_started_on, addDays(today, -1)).catch(() => []),
         workoutApi.fetchMornings(settings.phase_started_on, today).catch(() => []),
+        today >= settings.goal_date && settings.return_date
+          ? workoutApi.fetchSkiDays(settings.goal_date, settings.return_date).catch(() => [])
+          : Promise.resolve([] as workoutApi.SkiDayRow[]),
       ])
       setLoaded({
         climbs,
@@ -183,13 +191,14 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
         history,
         pastClimbs,
         ladder: levelHistory(phaseDays, phaseMornings, settings.phase_started_on, today),
+        skiDays,
       })
       setReopened(false)
       setTicked(new Set((logged?.logs ?? []).filter((log) => log.sets_done > 0).map((log) => log.exercise_id)))
     } catch {
       setLoadError(true)
     }
-  }, [today, settings.program_start, settings.phase_started_on])
+  }, [today, settings.program_start, settings.phase_started_on, settings.goal_date, settings.return_date])
 
   useEffect(() => {
     void load()
@@ -254,6 +263,8 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
   // A logged day reads as finished: its summary, not the list to tick.
   const closed = logged !== null && !reopened
   const closedNext = closed ? nextWorkout(settings, loaded.climbs, today, loaded.records) : null
+  const trip = tripDay(settings, today)
+  const tripDone = !trip && showsTripSummary(settings, today) ? tripSummary(settings, loaded.skiDays) : null
   const weekRecords: DayRecord[] = loaded.session ? [...loaded.records, { date: today, status: loaded.session.status }] : loaded.records
   const week = weekProgress(settings, loaded.climbs, weekRecords, today)
   const streak = weekStreak(settings, [...loaded.pastClimbs, ...loaded.climbs], [...loaded.history, ...weekRecords], today)
@@ -394,6 +405,19 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
     }
   }
 
+  async function saveSkiCheck(answers: CheckInAnswers) {
+    const row = await workoutApi.saveSkiDay(userId, {
+      ski_on: today,
+      pain: answers.pain,
+      new_swelling: answers.newSwelling,
+      gave_way: answers.gaveWay,
+      note: answers.note ? answers.note : null,
+    })
+    setLoaded((current) => (current ? { ...current, skiDays: [...current.skiDays.filter((d) => d.ski_on !== today), row] } : current))
+    setSkiCheck(false)
+    toast.show(t.workouts.trip.saved)
+  }
+
   async function saveMorning(pain: number, moreSwelling: boolean) {
     const row = await workoutApi.saveMorning(userId, today, pain, moreSwelling)
     setLoaded((current) =>
@@ -485,7 +509,16 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
         </section>
       )}
 
-      {state === 'after' && (
+      {state === 'after' && trip && (
+        <SkiDayCard
+          day={trip.day}
+          days={trip.days}
+          check={loaded.skiDays.find((d) => d.ski_on === today) ?? null}
+          onCheck={() => setSkiCheck(true)}
+        />
+      )}
+      {state === 'after' && !trip && tripDone && <TripSummaryCard summary={tripDone} />}
+      {state === 'after' && !trip && !tripDone && (
         <section className="card">
           <h3>{t.workouts.after}</h3>
         </section>
@@ -667,6 +700,9 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
 
       {checkingIn && <CheckInSheet onSave={finish} onCancel={() => setCheckingIn(false)} />}
       {celebrating && <Celebration week={week} onDone={endCelebration} />}
+      {skiCheck && (
+        <CheckInSheet title={t.workouts.trip.checkTitle} askEffort={false} onSave={saveSkiCheck} onCancel={() => setSkiCheck(false)} />
+      )}
     </div>
   )
 }
