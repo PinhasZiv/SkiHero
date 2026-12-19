@@ -667,3 +667,79 @@ test('the knee check needs a pain level picked, even 0', async ({ page }) => {
   await expect(page.getByText('האימון נרשם', { exact: true })).toBeVisible()
   expect(db.workoutSessions?.[0]?.pain).toBe(0)
 })
+
+test('the guided session runs the workout one exercise at a time, resumes, and saves how it felt', async ({ page }) => {
+  const db = makeFakeDb(balanceDay())
+  await seed(page, db)
+  await page.goto('/?tab=workouts')
+  await page.getByRole('button', { name: 'התחלת אימון מודרך' }).click()
+
+  let guided = page.getByRole('dialog', { name: 'אופניים נייחים' })
+  await expect(guided.getByText('תרגיל 1 מתוך 9')).toBeVisible()
+  await expect(guided.getByRole('button', { name: 'התחלה: 6 דקות' })).toBeVisible()
+  await guided.getByRole('button', { name: 'סיימתי את התרגיל' }).click()
+
+  guided = page.getByRole('dialog', { name: 'תנופות רגליים' })
+  await expect(guided.getByText('סט 1 מתוך 1 · רגל שמאל')).toBeVisible()
+  await guided.getByRole('button', { name: 'סיימתי סט' }).click()
+  await expect(guided.getByText('סט 1 מתוך 1 · רגל ימין')).toBeVisible()
+  await guided.getByRole('button', { name: 'סיימתי סט' }).click()
+  await expect(page.getByRole('dialog', { name: 'כיפוף על כיסא עם כרית' })).toBeVisible()
+
+  // Leaving keeps the place; the list shows what was done.
+  await page.getByRole('button', { name: 'יציאה' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('checkbox', { name: /^אופניים נייחים/ })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByRole('checkbox', { name: /^תנופות רגליים/ })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByText('2 מתוך 9 תרגילים')).toBeVisible()
+
+  await page.getByRole('button', { name: 'המשך האימון המודרך' }).click()
+  guided = page.getByRole('dialog', { name: 'כיפוף על כיסא עם כרית' })
+  await expect(guided.getByText('תרגיל 3 מתוך 9')).toBeVisible()
+  await guided.getByRole('button', { name: 'דילוג' }).click()
+  await page.getByRole('dialog', { name: 'החלקת עקב בשכיבה' }).getByRole('button', { name: 'דילוג' }).click()
+
+  // The main work asks how it felt once it is done.
+  guided = page.getByRole('dialog', { name: 'עמידה על רגל אחת' })
+  await guided.getByRole('button', { name: 'סיימתי את התרגיל' }).click()
+  await expect(guided.getByRole('heading', { name: 'איך זה היה?' })).toBeVisible()
+  await guided.getByRole('button', { name: 'קשה מדי' }).click()
+  await expect(page.getByRole('dialog', { name: 'יישור מלא מול הקיר' })).toBeVisible()
+  await page.getByRole('button', { name: 'יציאה' }).click()
+
+  await page.getByRole('button', { name: 'סיום ובדיקת ברך' }).click()
+  const checkIn = page.getByRole('dialog', { name: 'איך הברך אחרי האימון?' })
+  await checkIn.getByRole('radio', { name: '0', exact: true }).click()
+  await checkIn.getByRole('radiogroup', { name: 'כמה קשה היה האימון? (לא חובה)' }).getByRole('radio', { name: /^4/ }).click()
+  await checkIn.getByRole('button', { name: 'שמירה' }).click()
+  await expect(page.getByText('נרשם אימון חלקי להיום.')).toBeVisible()
+
+  expect(db.workoutSessions?.[0]).toMatchObject({ status: 'partial', effort: 4 })
+  expect(db.workoutSessions?.[0]?.duration_min).toBeGreaterThanOrEqual(1)
+  const logs = db.workoutLogs ?? []
+  expect(logs.map((log) => log.exercise_id).sort()).toEqual(['bike_warmup', 'leg_swings', 'single_leg_stance'])
+  expect(logs.find((log) => log.exercise_id === 'single_leg_stance')).toMatchObject({ feel: 'hard' })
+  expect(logs.find((log) => log.exercise_id === 'bike_warmup')).not.toHaveProperty('feel')
+})
+
+test('the reminder link with ?start=1 opens straight into the guided session', async ({ page }) => {
+  const db = makeFakeDb(balanceDay())
+  await seed(page, db)
+  await page.goto('/?tab=workouts&start=1')
+  await expect(page.getByRole('dialog', { name: 'אופניים נייחים' })).toBeVisible()
+  await expect(page).not.toHaveURL(/start=1/)
+})
+
+test('a session saved without an effort sends no effort at all', async ({ page }) => {
+  const db = makeFakeDb(balanceDay())
+  await seed(page, db)
+  await page.goto('/?tab=workouts')
+  await page.getByRole('checkbox', { name: /^אופניים נייחים/ }).click()
+  await page.getByRole('button', { name: 'סיום ובדיקת ברך' }).click()
+  const checkIn = page.getByRole('dialog', { name: 'איך הברך אחרי האימון?' })
+  await checkIn.getByRole('radio', { name: '1', exact: true }).click()
+  await checkIn.getByRole('button', { name: 'שמירה' }).click()
+  await expect(page.getByText('נרשם אימון חלקי להיום.')).toBeVisible()
+  expect(db.workoutSessions?.[0]).not.toHaveProperty('effort')
+  expect(db.workoutSessions?.[0]).not.toHaveProperty('duration_min')
+})
