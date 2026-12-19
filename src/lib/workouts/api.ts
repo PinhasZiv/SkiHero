@@ -226,3 +226,35 @@ export async function saveHop(userId: string, row: HopRow): Promise<HopRow> {
   if (error) throw error
   return data as HopRow
 }
+
+/** An end-of-day knee check on a ski day (0008_ski_week.sql). */
+export interface SkiDayRow {
+  ski_on: string
+  pain: number
+  new_swelling: boolean
+  gave_way: boolean
+  note: string | null
+}
+
+/** The ski days' checks from `from` to `to`, oldest first. */
+export async function fetchSkiDays(from: string, to: string): Promise<SkiDayRow[]> {
+  const { data, error } = await supabase
+    .from('workout_ski_days')
+    .select('ski_on, pain, new_swelling, gave_way, note')
+    .gte('ski_on', from)
+    .lte('ski_on', to)
+    .order('ski_on', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as SkiDayRow[]
+}
+
+/** Saves a ski day's check; a second one the same day replaces the first. */
+export async function saveSkiDay(userId: string, row: SkiDayRow): Promise<SkiDayRow> {
+  const { data, error } = await supabase
+    .from('workout_ski_days')
+    .upsert({ user_id: userId, ...row }, { onConflict: 'user_id,ski_on' })
+    .select('ski_on, pain, new_swelling, gave_way, note')
+    .single()
+  if (error) throw error
+  return data as SkiDayRow
+}

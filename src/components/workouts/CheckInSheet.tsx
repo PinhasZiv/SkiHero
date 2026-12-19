@@ -25,6 +25,10 @@ export interface CheckInAnswers {
 interface CheckInSheetProps {
   onSave: (answers: CheckInAnswers) => Promise<void>
   onCancel: () => void
+  /** The sheet's heading; the after-session question by default. */
+  title?: string
+  /** Whether to ask how hard it was (not after a ski day). */
+  askEffort?: boolean
 }
 
 /**
@@ -33,7 +37,7 @@ interface CheckInSheetProps {
  * starts unpicked, so a quick tap on Save cannot record a 0 nobody chose; the
  * two yes/no answers start at "no".
  */
-export function CheckInSheet({ onSave, onCancel }: CheckInSheetProps) {
+export function CheckInSheet({ onSave, onCancel, title, askEffort = true }: CheckInSheetProps) {
   const { t } = useI18n()
   const [busy, setBusy] = useState(false)
   const { titleId, dialogProps } = useDialog<HTMLDivElement>(() => {
@@ -66,7 +70,7 @@ export function CheckInSheet({ onSave, onCancel }: CheckInSheetProps) {
     <div className="sheet-backdrop" onClick={busy ? undefined : onCancel} role="presentation">
       <div className="sheet" {...dialogProps} onClick={(event) => event.stopPropagation()}>
         <form className="sheet-form" onSubmit={(event) => void submit(event)}>
-          <h2 id={titleId}>{t.workouts.checkIn.title}</h2>
+          <h2 id={titleId}>{title ?? t.workouts.checkIn.title}</h2>
 
           <div className="field">
             <span id={`${titleId}-pain`}>{t.workouts.checkIn.pain}</span>
@@ -110,6 +114,7 @@ export function CheckInSheet({ onSave, onCancel }: CheckInSheetProps) {
             <span>{t.workouts.checkIn.gaveWay}</span>
           </button>
 
+          {askEffort && (
           <div className="field">
             <span id={`${titleId}-effort`}>{t.workouts.checkIn.effort}</span>
             <div className="effort-scale" role="radiogroup" aria-labelledby={`${titleId}-effort`}>
@@ -128,6 +133,7 @@ export function CheckInSheet({ onSave, onCancel }: CheckInSheetProps) {
               ))}
             </div>
           </div>
+          )}
 
           <label className="field">
             <span>{t.workouts.checkIn.note}</span>

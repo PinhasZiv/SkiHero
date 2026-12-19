@@ -81,6 +81,7 @@ describe('the Edge Functions', () => {
         'workout_reminder_log',
         'workout_reminder_overrides',
         'workout_morning_checks',
+        'workout_ski_days',
       ]),
     )
     expect(body).toContain("tab: 'workouts'")

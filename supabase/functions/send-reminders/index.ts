@@ -30,6 +30,7 @@ import {
   type WorkoutReminderSettings,
 } from '../_shared/workoutReminders.ts'
 import { composeMorningCheck, morningCheckDue } from '../_shared/morningCheck.ts'
+import { composeTripReminder, tripReminderDue } from '../_shared/tripReminders.ts'
 import { weekStart, type DayRecord } from '../_shared/workoutSchedule.ts'
 
 interface Profile {
@@ -110,7 +111,7 @@ Deno.serve(async (request) => {
     admin.from('push_subscriptions').select('id, user_id, endpoint, p256dh, auth, failure_count'),
     admin
       .from('workout_settings')
-      .select('user_id, enabled, program_start, goal_date, phase, reminder_hour, reminder_minute, training_days')
+      .select('user_id, enabled, program_start, goal_date, return_date, phase, reminder_hour, reminder_minute, training_days')
       .eq('enabled', true),
   ])
   const failed = [profiles, subscriptions, workoutSettings].find((r) => r.error)
@@ -127,7 +128,7 @@ Deno.serve(async (request) => {
     subsByUser.set(sub.user_id, list)
   }
 
-  type WorkoutRow = WorkoutReminderSettings & { user_id: string }
+  type WorkoutRow = WorkoutReminderSettings & { user_id: string; return_date: string | null }
   const candidates = ((workoutSettings.data ?? []) as WorkoutRow[]).filter(
     (row) => profilesById.has(row.user_id) && subsByUser.get(row.user_id)?.length,
   )
@@ -137,7 +138,7 @@ Deno.serve(async (request) => {
   if (candidates.length) {
     const userIds = candidates.map((row) => row.user_id)
     // Wide enough for every time zone's "today" and the week around it.
-    const [climbs, sessions, overrides, mornings] = await Promise.all([
+    const [climbs, sessions, overrides, mornings, skiDays] = await Promise.all([
       admin
         .from('workout_climbs')
         .select('user_id, climbed_on')
@@ -165,8 +166,15 @@ Deno.serve(async (request) => {
         .in('user_id', userIds)
         .gte('check_on', addDays(utcToday, -1))
         .lte('check_on', addDays(utcToday, 1)),
+      // Today's end-of-day check on a ski day - today is within a day of UTC's.
+      admin
+        .from('workout_ski_days')
+        .select('user_id, ski_on')
+        .in('user_id', userIds)
+        .gte('ski_on', addDays(utcToday, -1))
+        .lte('ski_on', addDays(utcToday, 1)),
     ])
-    const loadError = climbs.error ?? sessions.error ?? overrides.error ?? mornings.error
+    const loadError = climbs.error ?? sessions.error ?? overrides.error ?? mornings.error ?? skiDays.error
     if (loadError) {
       console.error('loading workout days failed', loadError.message)
       return json({ error: loadError.message }, 500)
@@ -180,6 +188,7 @@ Deno.serve(async (request) => {
     const climbRows = (climbs.data ?? []) as { user_id: string; climbed_on: string }[]
     const sessionRows = (sessions.data ?? []) as { user_id: string; session_on: string; status: DayRecord['status'] }[]
     const morningRows = (mornings.data ?? []) as { user_id: string; check_on: string }[]
+    const skiDayRows = (skiDays.data ?? []) as { user_id: string; ski_on: string }[]
 
     for (const row of candidates) {
       const profile = profilesById.get(row.user_id)
@@ -190,6 +199,43 @@ Deno.serve(async (request) => {
       const moved = overrideRows.find((o) => o.user_id === row.user_id && o.local_date === localDate) ?? null
       const localMinutes = minutesOfDayIn(profile.timezone, now)
       const language: Language = isLanguage(profile.language) ? profile.language : 'he'
+
+      // The ski week: a morning warm-up reminder and an evening knee check, in place of the plan.
+      const trip = tripReminderDue({
+        enabled: row.enabled,
+        goalDate: row.goal_date,
+        returnDate: row.return_date,
+        localDate,
+        localMinutes,
+        windowMinutes: WINDOW_MINUTES,
+        checked: skiDayRows.some((d) => d.user_id === row.user_id && d.ski_on === localDate),
+      })
+      if (trip) {
+        const words = composeTripReminder(trip, language)
+        if (dryRun) {
+          report.push({ workout: { user: profile.display_name ?? row.user_id, slot: trip, body: words.body } })
+        } else {
+          const claim = await admin
+            .from('workout_reminder_log')
+            .insert({ user_id: row.user_id, local_date: localDate, slot: trip })
+            .select('user_id')
+          if (!claim.error && claim.data?.length) {
+            sent += await pushToSubscriptions(
+              subsByUser.get(row.user_id) ?? [],
+              {
+                title: words.title,
+                body: words.body,
+                lang: language,
+                dir: language === 'he' ? 'rtl' : 'ltr',
+                tag: `skihero-${trip}-${localDate}`,
+                tab: 'workouts',
+              },
+              config.vapid,
+            )
+          }
+        }
+        continue
+      }
 
       // The morning after a session: one question about the knee, at 08:00.
       const yesterday = ownSessions.find((session) => session.session_on === addDays(localDate, -1))?.status ?? null

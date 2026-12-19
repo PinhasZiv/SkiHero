@@ -38,6 +38,7 @@ export function WorkoutSettingsForm({ setup = false, part = 'all' }: { setup?: b
   const [enabled, setEnabled] = useState(settings?.enabled ?? true)
   const [programStart, setProgramStart] = useState(settings?.program_start ?? today)
   const [goalDate, setGoalDate] = useState(settings?.goal_date ?? '')
+  const [returnDate, setReturnDate] = useState(settings?.return_date ?? '')
   const [trainingDays, setTrainingDays] = useState<number[]>(settings?.training_days ?? DEFAULT_DAYS)
   const [jumpsCleared, setJumpsCleared] = useState(settings?.jumps_cleared ?? false)
   const [reminder, setReminder] = useState(reminderField(settings?.reminder_hour ?? null, settings?.reminder_minute ?? 0))
@@ -45,7 +46,7 @@ export function WorkoutSettingsForm({ setup = false, part = 'all' }: { setup?: b
   const [tried, setTried] = useState(false)
 
   const shows = (group: Exclude<SettingsPart, 'all'>) => part === 'all' || part === group
-  const problem = settingsProblem({ program_start: programStart, goal_date: goalDate, training_days: trainingDays })
+  const problem = settingsProblem({ program_start: programStart, goal_date: goalDate, training_days: trainingDays, return_date: returnDate })
 
   function toggleDay(day: number) {
     setTrainingDays((days) => (days.includes(day) ? days.filter((d) => d !== day) : [...days, day].sort((a, b) => a - b)))
@@ -65,6 +66,7 @@ export function WorkoutSettingsForm({ setup = false, part = 'all' }: { setup?: b
         enabled: setup ? true : enabled,
         program_start: programStart,
         goal_date: goalDate,
+        return_date: returnDate || null,
         phase,
         phase_started_on: phaseStartedOn < programStart ? programStart : phaseStartedOn,
         jumps_cleared: jumpsCleared,
@@ -105,6 +107,12 @@ export function WorkoutSettingsForm({ setup = false, part = 'all' }: { setup?: b
           <label className="field">
             <span>{t.workouts.settings.goal}</span>
             <input type="date" value={goalDate} min={programStart} onChange={(event) => setGoalDate(event.target.value)} required />
+          </label>
+
+          <label className="field">
+            <span>{t.workouts.settings.returnDate}</span>
+            <input type="date" value={returnDate} min={goalDate} onChange={(event) => setReturnDate(event.target.value)} />
+            <small>{t.workouts.settings.returnHint}</small>
           </label>
 
           <fieldset className="field">
