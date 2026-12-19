@@ -426,7 +426,7 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
         ) : view === 'log' ? (
           <LogView settings={settings} today={today} />
         ) : (
-          <ProgramOverview settings={settings} {...video} />
+          <ProgramOverview settings={settings} today={today} {...video} />
         )}
       </div>
     )

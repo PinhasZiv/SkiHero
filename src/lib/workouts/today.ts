@@ -4,7 +4,7 @@
 
 import { addDays } from '../dates'
 import { EXERCISES, FLEXION, WARM_UP, sessionPlan, type Localized, type Prescription } from './program'
-import { WEEK_SHAPES, planWeekWithHistory, weekStart, type DayRecord, type Phase, type SessionKind } from './schedule'
+import { WEEK_SHAPES, daysToGoal, planWeekWithHistory, weekStart, type DayRecord, type Phase, type SessionKind } from './schedule'
 
 /** A row of workout_settings (0017_workouts.sql). */
 export interface WorkoutSettings {
@@ -114,7 +114,7 @@ export function workoutFor(
       : { today: weekStart(date), programStart: settings.program_start, records: [] },
   )
   const kind = loggedKind ?? week.days.find((day) => day.date === date)?.session ?? null
-  const plan = kind ? sessionPlan(settings.phase, kind, settings.jumps_cleared) : null
+  const plan = kind ? sessionPlan(settings.phase, kind, settings.jumps_cleared, daysToGoal(date, settings.goal_date)) : null
   if (!kind || !plan) return { date, kind: null, climbing, items: [] }
 
   const items: WorkoutItem[] = [

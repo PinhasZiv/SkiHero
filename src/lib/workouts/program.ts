@@ -351,6 +351,40 @@ const skiCircuit: SessionPlan = {
 
 type PhaseSessions = Partial<Record<SessionKind, SessionPlan>>
 
+const phase4: PhaseSessions = {
+  A: { main: [...POWER, ...phase2A], note: heavierNote },
+  B: { main: [...POWER, ...phase2B], note: heavierNote },
+  C: skiCircuit,
+  D: balanceSession(P('perturbation_stance', '4 × 30 שנ׳ לכל רגל', '4 × 30 s each leg')),
+}
+
+/** Halves a dose's sets, rounding up: "3 × 10" becomes "2 × 10". A single set stays. */
+export function halveSets(dose: Localized): Localized {
+  const half = (text: string) => text.replace(/^(\d+)(\s*×)/, (_, sets: string, rest: string) => `${Math.ceil(Number(sets) / 2)}${rest}`)
+  return { he: half(dose.he), en: half(dose.en) }
+}
+
+const TAPER_NOTE = L('הורדת עומס לפני הטיסה: אותם תרגילים באותה עצימות, בערך חצי מהסטים.', 'Taper before the flight: the same exercises at the same effort, about half the sets.')
+
+/** The taper's sessions: phase 4's, with about half the sets (Bosquet and others, 2007). */
+const halved = (plan: SessionPlan): SessionPlan => ({
+  main: plan.main.map((p) => ({ ...p, dose: halveSets(p.dose) })),
+  note: TAPER_NOTE,
+})
+
+/** The last days before the flight are light only. */
+export const LIGHT_DAYS = 3
+
+/** The light session of the last days: balance and ski stance, after the usual warm-up and flexion work. */
+export const TAPER_LIGHT: SessionPlan = {
+  main: [
+    P('single_leg_stance', '3 × 30 שנ׳ לכל רגל', '3 × 30 s each leg'),
+    P('ski_stance_shifts', '3 × 45 שנ׳', '3 × 45 s'),
+    P('side_plank', '2 × 30 שנ׳ לכל צד', '2 × 30 s each side'),
+  ],
+  note: L('שלושת הימים האחרונים לפני הטיסה: רק ניידות, איזון ותנוחת סקי.', 'The last three days before the flight: mobility, balance and ski stance only.'),
+}
+
 export const PROGRAM: Record<Phase, PhaseSessions> = {
   1: {
     A: phase1Strength,
@@ -370,29 +404,27 @@ export const PROGRAM: Record<Phase, PhaseSessions> = {
     C: enduranceC,
     D: balanceSession(P('perturbation_stance', '4 × 30 שנ׳ לכל רגל', '4 × 30 s each leg')),
   },
-  4: {
-    A: { main: [...POWER, ...phase2A], note: heavierNote },
-    B: { main: [...POWER, ...phase2B], note: heavierNote },
-    C: skiCircuit,
-    D: balanceSession(P('perturbation_stance', '4 × 30 שנ׳ לכל רגל', '4 × 30 s each leg')),
-  },
+  4: phase4,
   5: {
-    A: { main: phase2A, note: L('2 סטים במשקל בינוני, בלי קפיצות.', '2 sets at a moderate weight, no jumps.') },
-    B: { main: phase2B, note: L('2 סטים במשקל בינוני, בלי קפיצות.', '2 sets at a moderate weight, no jumps.') },
+    A: halved(phase4.A as SessionPlan),
+    B: halved(phase4.B as SessionPlan),
   },
 }
 
-/** Without clearance for jumps, phases 3 and 4 keep only these from the power list. */
+/** Without clearance for jumps, phases 3 to 5 keep only these from the power list. */
 const JUMP_FREE_POWER: ExerciseId[] = ['lateral_lunge', 'cod_drill']
 
 /**
  * The session as it should be done today. Without clearance for jumps, the
  * power list shrinks to the jump-free drills (done at walking pace), and any
- * other jump is swapped for its alternative.
+ * other jump is swapped for its alternative. `daysLeft` - days to the goal
+ * date - turns the taper's last days into the light session.
  */
-export function sessionPlan(phase: Phase, kind: SessionKind, jumpsCleared: boolean): SessionPlan | null {
+export function sessionPlan(phase: Phase, kind: SessionKind, jumpsCleared: boolean, daysLeft?: number): SessionPlan | null {
   const plan = PROGRAM[phase][kind]
   if (!plan) return null
+  // In the taper's last days any session is the light one.
+  if (phase === 5 && daysLeft !== undefined && daysLeft <= LIGHT_DAYS) return TAPER_LIGHT
   if (jumpsCleared) return plan
 
   const main = plan.main

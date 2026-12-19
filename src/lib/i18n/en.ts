@@ -150,10 +150,11 @@ export const en: Strings = {
       dates: (from: string, to: string) => `By the calendar: ${from} to ${to}`,
       calendarNote: 'Moving to the next phase depends on your progress and a knee check, so these dates are the plan.',
       week: (strength: number, balance: number) =>
-        balance > 0 ? `${strength} strength and ${balance} balance sessions a week` : `${strength} light strength sessions a week, no jumps`,
+        balance > 0 ? `${strength} strength and ${balance} balance sessions a week` : `${strength} shortened strength sessions a week`,
       typicalWeek: 'A usual week',
       rest: 'Rest',
       jumpsNote: 'Until jumps are cleared, the exercises here are the ones without jumps.',
+      lastDays: 'The last three days before the flight',
     },
     setup: {
       title: 'Get ready for ski season',

@@ -313,9 +313,10 @@ test('a session missed yesterday moves to today, and one done yesterday leaves t
   await expect(page.getByRole('heading', { name: 'היום יום מנוחה' })).toBeVisible()
 })
 
-test('a date four weeks ahead shows its session, in the phase the calendar expects, marked as an estimate', async ({ page }) => {
-  // A climbing day is balance and mobility whatever the weekday.
-  const later = shift(28)
+test('a date two weeks ahead shows its session, in the phase the calendar expects, marked as an estimate', async ({ page }) => {
+  // A climbing day is balance and mobility whatever the weekday. With the goal
+  // 60 days away the calendar puts phase 2 from day 7 to day 20.
+  const later = shift(14)
   const db = makeFakeDb({ workoutSettings: settings(), workoutClimbs: [later] })
   await seed(page, db)
   await page.goto('/?tab=workouts')
@@ -379,11 +380,13 @@ test('the whole plan lists each phase, marks the current one, and opens a sessio
 
   const overview = page.locator('.workout-overview')
   await expect(overview.getByRole('heading', { name: 'בכל אימון, לפני התרגילים של היום' })).toBeVisible()
-  for (const phase of [1, 2, 3, 4]) {
+  // Counted back from the goal 60 days away: every phase fits, the taper last.
+  for (const phase of [1, 2, 3, 4, 5]) {
     await expect(overview.getByRole('heading', { name: new RegExp(`^שלב ${phase}`) })).toBeVisible()
   }
-  // The goal is 60 days away, before phase 5 would begin.
-  await expect(overview.getByRole('heading', { name: /^שלב 5/ })).toHaveCount(0)
+  const taper = overview.locator('.workout-phase').nth(4)
+  await taper.locator('summary', { hasText: 'שלושת הימים האחרונים לפני הטיסה' }).click()
+  await expect(taper.getByText('שלושת הימים האחרונים לפני הטיסה: רק ניידות, איזון ותנוחת סקי.')).toBeVisible()
   await expect(overview.locator('.workout-phase-current').getByRole('heading', { name: /שלב 1 · השלב הנוכחי/ })).toBeVisible()
   await expect(overview.getByText('עד שיש אישור לקפיצות, מופיעים כאן תרגילים בלי קפיצות.').first()).toBeVisible()
 
