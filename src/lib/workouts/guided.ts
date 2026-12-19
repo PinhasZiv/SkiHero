@@ -114,7 +114,7 @@ export function restoreState(raw: string | null, items: readonly WorkoutItem[]):
     ) {
       return null
     }
-    const ids = new Set(items.map((item) => item.prescription.exercise))
+    const ids = new Set<string>(items.map((item) => item.prescription.exercise))
     const done = value.done.filter((id): id is string => typeof id === 'string' && ids.has(id))
     const side = value.side === 'left' || value.side === 'right' ? value.side : null
     return { index: value.index, set: value.set, side, stage: value.stage as GuidedState['stage'], done }
