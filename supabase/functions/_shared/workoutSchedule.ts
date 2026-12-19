@@ -197,32 +197,92 @@ export function shouldAddLoad(repsInReserve: number | null): boolean {
 // ---------------------------------------------------------------------------
 // The calendar of phases. Phases move forward only when the person confirms
 // the gate; these dates are only what the plan expects, for comparison.
+//
+// Counted back from the flight (L2): the taper is always the last 10 days,
+// phase 4 starts 24 days before the flight and phase 3 45 days before. Phase
+// 1 is the first week and phase 2 fills what is left.
 
-/** Days after the program start that each phase is expected to begin. */
-export const PHASE_START_OFFSETS: Record<Phase, number> = {
-  1: 0,
-  2: 7,
-  3: 35,
-  4: 56,
-  5: 70,
+/** The taper before the flight, in days. It is never shortened. */
+export const TAPER_DAYS = 10
+
+/** Days before the goal date that phases 3, 4 and 5 are planned to start. */
+export const DAYS_BEFORE_GOAL: Record<3 | 4 | 5, number> = { 3: 45, 4: 24, 5: TAPER_DAYS }
+
+/** The shortest each phase gets when the program is short or a phase runs late. */
+export const MIN_PHASE_DAYS: Record<Phase, number> = { 1: 7, 2: 14, 3: 14, 4: 10, 5: TAPER_DAYS }
+
+/** Days after phase 4 should have started from which the plan says to talk to the doctor. */
+export const LATE_CHECK_DAYS = 8
+
+export type PhaseStarts = Record<Phase, string>
+
+const minDate = (a: string, b: string) => (a < b ? a : b)
+const maxDate = (a: string, b: string) => (a > b ? a : b)
+
+/**
+ * The day each phase is planned to start. With `late` - the phase the person
+ * is in today - a phase whose next phase should already have started pushes
+ * the later ones back: each of those keeps at least its minimum length if it
+ * can, and the taper stays fixed. A phase with no days left starts on the same
+ * day as the next one.
+ */
+export function phaseStarts(
+  programStart: string,
+  goalDate: string,
+  late?: { phase: Phase; today: string },
+): PhaseStarts {
+  const taper = addDays(goalDate, -DAYS_BEFORE_GOAL[5])
+  const s: PhaseStarts = {
+    1: programStart,
+    2: addDays(programStart, MIN_PHASE_DAYS[1]),
+    3: addDays(goalDate, -DAYS_BEFORE_GOAL[3]),
+    4: addDays(goalDate, -DAYS_BEFORE_GOAL[4]),
+    5: taper,
+  }
+  // A short program: phase 2 gets its minimum by shortening phase 3 down to
+  // its own. With no room for both minimums, the two share what there is.
+  if (daysBetween(s[2], s[3]) < MIN_PHASE_DAYS[2]) {
+    const room = daysBetween(s[2], s[4])
+    s[3] =
+      room >= MIN_PHASE_DAYS[2] + MIN_PHASE_DAYS[3]
+        ? addDays(s[2], MIN_PHASE_DAYS[2])
+        : addDays(s[2], Math.max(0, Math.floor(room / 2)))
+  }
+  // A phase running late: the next one starts tomorrow at the earliest.
+  if (late && late.phase < 5) {
+    const next = (late.phase + 1) as Phase
+    if (late.today >= s[next]) {
+      s[next] = addDays(late.today, 1)
+      for (let q = next + 1; q <= 4; q += 1) {
+        const phase = q as Phase
+        s[phase] = maxDate(s[phase], addDays(s[(q - 1) as Phase], MIN_PHASE_DAYS[(q - 1) as Phase]))
+      }
+    }
+  }
+  // Never later than the taper, and never before the program or the phase before.
+  for (const phase of [2, 3, 4] as Phase[]) s[phase] = minDate(s[phase], taper)
+  for (const phase of [4, 3, 2] as Phase[]) s[phase] = minDate(s[phase], s[(phase + 1) as Phase])
+  for (const phase of [2, 3, 4, 5] as Phase[]) s[phase] = maxDate(s[phase], programStart)
+  return s
 }
 
-/** Days after the program start by which phase 4 should have begun. Past it,
- *  the plan says to talk to the doctor before flying. */
-export const LATE_CHECK_OFFSET = 64
-
-export function expectedPhase(programStart: string, today: string): Phase {
-  const elapsed = daysBetween(programStart, today)
+/** The phase the calendar gives a day. */
+export function phaseAt(starts: PhaseStarts, date: string): Phase {
   let phase: Phase = 1
-  for (const candidate of [1, 2, 3, 4, 5] as Phase[]) {
-    if (elapsed >= PHASE_START_OFFSETS[candidate]) phase = candidate
+  for (const candidate of [2, 3, 4, 5] as Phase[]) {
+    if (date >= starts[candidate]) phase = candidate
   }
   return phase
 }
 
-/** True once the late-check day has come and phase 4 has not started. */
-export function shouldTalkToDoctor(programStart: string, today: string, phase: Phase): boolean {
-  return daysBetween(programStart, today) >= LATE_CHECK_OFFSET && phase < 4
+export function expectedPhase(programStart: string, goalDate: string, today: string): Phase {
+  return phaseAt(phaseStarts(programStart, goalDate), today)
+}
+
+/** True once phase 4 should have been under way for a while and has not started. */
+export function shouldTalkToDoctor(programStart: string, goalDate: string, today: string, phase: Phase): boolean {
+  const lateFrom = addDays(phaseStarts(programStart, goalDate)[4], LATE_CHECK_DAYS)
+  return today >= lateFrom && phase < 4
 }
 
 /** Days left until the goal (the flight); 0 on the day and after. */

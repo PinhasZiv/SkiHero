@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDose, workSeconds } from './dose'
-import { FLEXION, POWER, PROGRAM, WARM_UP } from './program'
+import { FLEXION, POWER, PROGRAM, TAPER_LIGHT, WARM_UP } from './program'
 
 const en = (text: string) => ({ he: '', en: text })
 
@@ -35,6 +35,7 @@ describe('parseDose', () => {
       ...FLEXION,
       ...POWER,
       ...Object.values(PROGRAM).flatMap((phase) => Object.values(phase).flatMap((plan) => plan?.main ?? [])),
+      ...TAPER_LIGHT.main,
     ]
     const unknown = all.filter((p) => parseDose(p.dose) === null).map((p) => p.dose.en)
     expect(unknown).toEqual([])

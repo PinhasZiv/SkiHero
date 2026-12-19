@@ -11,7 +11,10 @@ import {
   WARM_UP,
   canAdvance,
   gateItems,
+  halveSets,
+  LIGHT_DAYS,
   sessionPlan,
+  TAPER_LIGHT,
   type ExerciseId,
   type Localized,
 } from './program'
@@ -108,6 +111,33 @@ describe('sessionPlan', () => {
     expect(sessionPlan(5, 'B', true)).not.toBeNull()
     expect(sessionPlan(5, 'C', true)).toBeNull()
     expect(sessionPlan(5, 'D', true)).toBeNull()
+  })
+
+  it('tapers with phase 4\'s strength work, about half the sets and no power block', () => {
+    for (const kind of ['A', 'B'] as SessionKind[]) {
+      const taper = sessionPlan(5, kind, true)
+      const strength = sessionPlan(4, kind, true)?.main.filter((p) => !p.power)
+      expect(taper?.main.map((p) => p.exercise)).toEqual(strength?.map((p) => p.exercise))
+      expect(taper?.main.map((p) => p.dose)).toEqual(strength?.map((p) => halveSets(p.dose)))
+      expect(taper?.note?.en).toMatch(/half the sets/)
+    }
+  })
+
+  it('halves the sets of a dose and rounds up, in both languages', () => {
+    expect(halveSets({ he: '3 × 10 לכל רגל', en: '3 × 10 each leg' })).toEqual({ he: '2 × 10 לכל רגל', en: '2 × 10 each leg' })
+    expect(halveSets({ he: '4 × 30 שנ׳', en: '4 × 30 s' })).toEqual({ he: '2 × 30 שנ׳', en: '2 × 30 s' })
+    expect(halveSets({ he: '45 שנ׳', en: '45 s' })).toEqual({ he: '45 שנ׳', en: '45 s' })
+  })
+
+  it('makes the last three days before the flight light, whatever the session', () => {
+    expect(LIGHT_DAYS).toBe(3)
+    expect(sessionPlan(5, 'A', true, 4)).not.toBe(TAPER_LIGHT)
+    expect(sessionPlan(5, 'A', true, 3)).toBe(TAPER_LIGHT)
+    expect(sessionPlan(5, 'B', false, 1)).toBe(TAPER_LIGHT)
+    // Only in the taper, and only for a session the taper has.
+    expect(sessionPlan(4, 'A', true, 2)).not.toBe(TAPER_LIGHT)
+    expect(sessionPlan(5, 'C', true, 2)).toBeNull()
+    for (const p of TAPER_LIGHT.main) expect(EXERCISES[p.exercise].needsJumpClearance).toBeFalsy()
   })
 
   it('shows no jump at all until jumps are cleared', () => {

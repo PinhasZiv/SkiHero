@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { addDays } from '../dates'
 import type { WorkoutSettings } from './today'
 import { isLaterWeek, phaseCalendar, phaseOn, phaseSessions, typicalWeek } from './viewer'
 
@@ -27,8 +28,8 @@ describe('phaseOn', () => {
 
   it('gives a later day the phase the calendar expects by then, marked as an estimate', () => {
     expect(phaseOn(settings(), '2026-12-20', today)).toEqual({ phase: 2, estimated: true })
-    expect(phaseOn(settings(), '2027-01-17', today)).toEqual({ phase: 3, estimated: true })
-    expect(phaseOn(settings(), '2027-02-21', today)).toEqual({ phase: 5, estimated: true })
+    expect(phaseOn(settings(), '2027-01-21', today)).toEqual({ phase: 3, estimated: true })
+    expect(phaseOn(settings(), '2027-02-25', today)).toEqual({ phase: 5, estimated: true })
   })
 
   it('never puts a later day behind the phase the person already reached', () => {
@@ -52,21 +53,28 @@ describe('isLaterWeek', () => {
 })
 
 describe('phaseCalendar', () => {
-  it('lays out the five phases from the program start, the last one ending the day before the goal', () => {
+  it('counts the phases back from the goal, the taper the last 10 days', () => {
+    // Goal 7 March: phase 3 from 45 days before, phase 4 from 24, the taper from 10.
     expect(phaseCalendar(settings())).toEqual([
       { phase: 1, from: '2026-12-13', to: '2026-12-19', current: true },
-      { phase: 2, from: '2026-12-20', to: '2027-01-16', current: false },
-      { phase: 3, from: '2027-01-17', to: '2027-02-06', current: false },
-      { phase: 4, from: '2027-02-07', to: '2027-02-20', current: false },
-      { phase: 5, from: '2027-02-21', to: '2027-03-06', current: false },
+      { phase: 2, from: '2026-12-20', to: '2027-01-20', current: false },
+      { phase: 3, from: '2027-01-21', to: '2027-02-10', current: false },
+      { phase: 4, from: '2027-02-11', to: '2027-02-24', current: false },
+      { phase: 5, from: '2027-02-25', to: '2027-03-06', current: false },
     ])
   })
 
-  it('cuts at an early goal date and leaves out phases that would start on or after it', () => {
+  it('keeps the taper in a short program and leaves out phases with no days', () => {
     const short = phaseCalendar(settings({ goal_date: '2027-01-20', phase: 2 }))
-    expect(short.map((span) => span.phase)).toEqual([1, 2, 3])
-    expect(short[2]).toEqual({ phase: 3, from: '2027-01-17', to: '2027-01-19', current: false })
-    expect(short[1].current).toBe(true)
+    expect(short.at(-1)).toEqual({ phase: 5, from: '2027-01-10', to: '2027-01-19', current: false })
+    expect(short.find((span) => span.phase === 2)?.current).toBe(true)
+    for (let i = 1; i < short.length; i += 1) expect(short[i].from).toBe(addDays(short[i - 1].to, 1))
+  })
+
+  it('moves the later phases when the current one runs late', () => {
+    const late = phaseCalendar(settings({ phase: 2 }), '2027-01-25')
+    expect(late.find((span) => span.phase === 3)?.from).toBe('2027-01-26')
+    expect(late.find((span) => span.phase === 5)?.from).toBe('2027-02-25')
   })
 })
 

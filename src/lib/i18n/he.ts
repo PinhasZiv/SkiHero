@@ -150,10 +150,11 @@ export const he = {
       dates: (from: string, to: string) => `לפי לוח הזמנים: ${from} עד ${to}`,
       calendarNote: 'המעבר לשלב הבא תלוי בהתקדמות שלך ובבדיקה של הברך, אז התאריכים הם לפי התכנון.',
       week: (strength: number, balance: number) =>
-        balance > 0 ? `${strength} אימוני כוח ו-${balance} אימוני איזון בשבוע` : `${strength} אימוני כוח קלים בשבוע, בלי קפיצות`,
+        balance > 0 ? `${strength} אימוני כוח ו-${balance} אימוני איזון בשבוע` : `${strength} אימוני כוח מקוצרים בשבוע`,
       typicalWeek: 'שבוע רגיל',
       rest: 'מנוחה',
       jumpsNote: 'עד שיש אישור לקפיצות, מופיעים כאן תרגילים בלי קפיצות.',
+      lastDays: 'שלושת הימים האחרונים לפני הטיסה',
     },
     setup: {
       title: 'מתחילים להתאמן לסקי',

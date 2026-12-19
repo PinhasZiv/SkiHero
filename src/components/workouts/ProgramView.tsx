@@ -3,7 +3,7 @@ import { formatDate, weekdayName } from '../../lib/format'
 import { useI18n } from '../../lib/i18n'
 import { addDays } from '../../lib/dates'
 import * as workoutApi from '../../lib/workouts/api'
-import { EXERCISES, FLEXION, WARM_UP, sessionPlan, type Prescription } from '../../lib/workouts/program'
+import { EXERCISES, FLEXION, TAPER_LIGHT, WARM_UP, sessionPlan, type Prescription } from '../../lib/workouts/program'
 import { WEEK_SHAPES, weekStart, type DayRecord } from '../../lib/workouts/schedule'
 import { programState, workoutFor, type ExerciseLog, type WorkoutSession, type WorkoutSettings } from '../../lib/workouts/today'
 import { isLaterWeek, phaseCalendar, phaseOn, phaseSessions, typicalWeek } from '../../lib/workouts/viewer'
@@ -179,10 +179,10 @@ export function DayView({ settings, today, ...video }: VideoProps & { settings: 
 }
 
 /** The whole program: what every session shares, then each phase in turn. */
-export function ProgramOverview({ settings, ...video }: VideoProps & { settings: WorkoutSettings }) {
+export function ProgramOverview({ settings, today, ...video }: VideoProps & { settings: WorkoutSettings; today?: string }) {
   const { t, language } = useI18n()
   const [open, setOpen] = useState<Prescription | null>(null)
-  const spans = phaseCalendar(settings)
+  const spans = phaseCalendar(settings, today)
 
   return (
     <div className="workout-overview">
@@ -196,7 +196,7 @@ export function ProgramOverview({ settings, ...video }: VideoProps & { settings:
       {spans.map((span) => {
         const shape = WEEK_SHAPES[span.phase]
         const week = typicalWeek(span.phase, settings.training_days)
-        const jumpsHeld = !settings.jumps_cleared && (span.phase === 3 || span.phase === 4)
+        const jumpsHeld = !settings.jumps_cleared && span.phase >= 3
         return (
           <section key={span.phase} className={span.current ? 'card workout-phase workout-phase-current' : 'card workout-phase'}>
             <h2 className="workout-phase-title">
@@ -231,6 +231,13 @@ export function ProgramOverview({ settings, ...video }: VideoProps & { settings:
                 </details>
               )
             })}
+            {span.phase === 5 && (
+              <details className="workout-session-details">
+                <summary>{t.workouts.overview.lastDays}</summary>
+                {TAPER_LIGHT.note && <p className="muted small">{TAPER_LIGHT.note[language]}</p>}
+                <ExerciseRows items={TAPER_LIGHT.main} onOpen={setOpen} />
+              </details>
+            )}
           </section>
         )
       })}

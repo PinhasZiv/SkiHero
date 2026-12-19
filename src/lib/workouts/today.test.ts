@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PROGRAM } from './program'
+import { PROGRAM, TAPER_LIGHT } from './program'
 import type { Phase, SessionKind } from './schedule'
 import {
   finishStatus,
@@ -33,6 +33,18 @@ const settings = (overrides: Partial<WorkoutSettings> = {}): WorkoutSettings => 
 })
 
 describe('workoutFor', () => {
+  it('in the taper\'s last three days gives the light session', () => {
+    const taper = settings({ phase: 5, goal_date: '2027-02-23', phase_started_on: '2027-02-13', jumps_cleared: true })
+    // Sunday 21 February, two days before the flight.
+    const day = workoutFor(taper, [], '2027-02-21')
+    expect(day.kind).toBe('A')
+    expect(day.items.filter((item) => item.section === 'main').map((item) => item.prescription)).toEqual(TAPER_LIGHT.main)
+    expect(day.note).toEqual(TAPER_LIGHT.note)
+    // Further out the taper keeps phase 4's exercises with half the sets.
+    const earlier = workoutFor({ ...taper, goal_date: '2027-03-02' }, [], '2027-02-21')
+    expect(earlier.items.some((item) => item.prescription.exercise === 'goblet_box_squat')).toBe(true)
+  })
+
   it('gives strength on Sunday, with warm-up and flexion work first', () => {
     const day = workoutFor(settings(), [], '2026-12-13')
     expect(day.kind).toBe('A')

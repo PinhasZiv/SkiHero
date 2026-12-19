@@ -5,9 +5,9 @@
 import { addDays } from '../dates'
 import { PROGRAM } from './program'
 import {
-  PHASE_START_OFFSETS,
   WEEK_SHAPES,
-  expectedPhase,
+  phaseAt,
+  phaseStarts,
   planWeek,
   weekStart,
   type Phase,
@@ -34,7 +34,7 @@ export interface PhaseOnDate {
  * began is in the phase the calendar gives it, at most the current one.
  */
 export function phaseOn(settings: WorkoutSettings, date: string, today: string): PhaseOnDate {
-  const calendar = expectedPhase(settings.program_start, date)
+  const calendar = phaseAt(phaseStarts(settings.program_start, settings.goal_date, { phase: settings.phase, today }), date)
   let phase: Phase = settings.phase
   if (date < settings.phase_started_on) phase = Math.min(settings.phase, calendar) as Phase
   else if (date > today) phase = Math.max(settings.phase, calendar) as Phase
@@ -56,18 +56,19 @@ export interface PhaseSpan {
 }
 
 /**
- * Each phase's days by the program's calendar, counted from the program
- * start and cut at the goal date. A phase that would start on or after the
- * goal date is left out. The real change of phase follows the person's own
- * progress, so these are the planned dates.
+ * Each phase's days by the program's calendar, counted back from the goal
+ * date (phaseStarts). With `today`, a phase running late pushes the later
+ * ones back. A phase with no days is left out. The real change of phase
+ * follows the person's own progress, so these are the planned dates.
  */
-export function phaseCalendar(settings: WorkoutSettings): PhaseSpan[] {
+export function phaseCalendar(settings: WorkoutSettings, today?: string): PhaseSpan[] {
+  const starts = phaseStarts(settings.program_start, settings.goal_date, today ? { phase: settings.phase, today } : undefined)
   const spans: PhaseSpan[] = []
   for (const phase of PHASES) {
-    const from = addDays(settings.program_start, PHASE_START_OFFSETS[phase])
-    if (from >= settings.goal_date) break
-    const next = phase < 5 ? addDays(settings.program_start, PHASE_START_OFFSETS[(phase + 1) as Phase]) : settings.goal_date
+    const from = starts[phase]
+    const next = phase < 5 ? starts[(phase + 1) as Phase] : settings.goal_date
     const end = next < settings.goal_date ? next : settings.goal_date
+    if (from >= end) continue
     spans.push({ phase, from, to: addDays(end, -1), current: phase === settings.phase })
   }
   return spans

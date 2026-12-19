@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { daysBetween } from '../dates'
 import {
   WEEK_SHAPES,
   assessCheckIn,
   daysToGoal,
   expectedPhase,
+  MIN_PHASE_DAYS,
+  phaseStarts,
+  TAPER_DAYS,
   planWeek,
   planWeekWithHistory,
   sessionOn,
@@ -189,21 +193,79 @@ describe('shouldAddLoad', () => {
 
 describe('the phase calendar', () => {
   const start = '2026-12-14'
+  const goal = '2027-02-28'
 
-  it('expects the phases on the plan dates', () => {
-    expect(expectedPhase(start, '2026-12-14')).toBe(1)
-    expect(expectedPhase(start, '2026-12-20')).toBe(1)
-    expect(expectedPhase(start, '2026-12-21')).toBe(2)
-    expect(expectedPhase(start, '2027-01-17')).toBe(2)
-    expect(expectedPhase(start, '2027-01-18')).toBe(3)
-    expect(expectedPhase(start, '2027-02-08')).toBe(4)
-    expect(expectedPhase(start, '2027-02-22')).toBe(5)
+  it('counts phases 3 to 5 back from the flight, with a 10-day taper', () => {
+    expect(phaseStarts(start, goal)).toEqual({
+      1: '2026-12-14',
+      2: '2026-12-21',
+      3: '2027-01-14',
+      4: '2027-02-04',
+      5: '2027-02-18',
+    })
+    expect(expectedPhase(start, goal, '2026-12-20')).toBe(1)
+    expect(expectedPhase(start, goal, '2026-12-21')).toBe(2)
+    expect(expectedPhase(start, goal, '2027-01-13')).toBe(2)
+    expect(expectedPhase(start, goal, '2027-01-14')).toBe(3)
+    expect(expectedPhase(start, goal, '2027-02-04')).toBe(4)
+    expect(expectedPhase(start, goal, '2027-02-18')).toBe(5)
   })
 
-  it('flags a doctor talk from 16 February if phase 4 has not started', () => {
-    expect(shouldTalkToDoctor(start, '2027-02-15', 3)).toBe(false)
-    expect(shouldTalkToDoctor(start, '2027-02-16', 3)).toBe(true)
-    expect(shouldTalkToDoctor(start, '2027-02-16', 4)).toBe(false)
+  it('moves with the flight, and the taper stays 10 days', () => {
+    const later = phaseStarts(start, '2027-03-07')
+    expect(later[3]).toBe('2027-01-21')
+    expect(later[5]).toBe('2027-02-25')
+    expect(daysBetween(later[5], '2027-03-07')).toBe(TAPER_DAYS)
+  })
+
+  it('in a short program, shortens phase 3 to its minimum so phase 2 keeps two weeks', () => {
+    const short = phaseStarts(start, '2027-02-15')
+    expect(short[2]).toBe('2026-12-21')
+    expect(short[3]).toBe('2027-01-04')
+    expect(daysBetween(short[3], short[4])).toBeGreaterThanOrEqual(MIN_PHASE_DAYS[3])
+    expect(daysBetween(short[5], '2027-02-15')).toBe(TAPER_DAYS)
+  })
+
+  it('with no room for both minimums, phases 2 and 3 share what there is', () => {
+    const short = phaseStarts(start, '2027-02-01')
+    expect(short[2]).toBe('2026-12-21')
+    expect(short[3]).toBe('2026-12-30')
+    expect(short[4]).toBe('2027-01-08')
+    expect(daysBetween(short[5], '2027-02-01')).toBe(TAPER_DAYS)
+  })
+
+  it('in a very short program, keeps the order and the taper', () => {
+    const tiny = phaseStarts(start, '2026-12-30')
+    expect(tiny[5]).toBe('2026-12-20')
+    for (const phase of [2, 3, 4] as const) expect(tiny[phase] <= tiny[(phase + 1) as 3 | 4 | 5]).toBe(true)
+    expect(tiny[2] >= start).toBe(true)
+  })
+
+  it('in a long program, gives the extra time to phase 2', () => {
+    const long = phaseStarts(start, '2027-05-01')
+    expect(long[2]).toBe('2026-12-21')
+    expect(long[3]).toBe('2027-03-17')
+    expect(long[4]).toBe('2027-04-07')
+  })
+
+  it('pushes later phases back when a phase runs late, never the taper', () => {
+    // Still in phase 2 on 20 January: phase 3 from tomorrow, phase 4 after its two weeks.
+    const late = phaseStarts(start, goal, { phase: 2, today: '2027-01-20' })
+    expect(late[3]).toBe('2027-01-21')
+    expect(late[4]).toBe('2027-02-04')
+    expect(late[5]).toBe('2027-02-18')
+    const later = phaseStarts(start, goal, { phase: 2, today: '2027-01-27' })
+    expect(later[3]).toBe('2027-01-28')
+    expect(later[4]).toBe('2027-02-11')
+    expect(later[5]).toBe('2027-02-18')
+    // On time: nothing moves.
+    expect(phaseStarts(start, goal, { phase: 2, today: '2027-01-10' })).toEqual(phaseStarts(start, goal))
+  })
+
+  it('flags a doctor talk 8 days after phase 4 should have started, if it has not', () => {
+    expect(shouldTalkToDoctor(start, goal, '2027-02-11', 3)).toBe(false)
+    expect(shouldTalkToDoctor(start, goal, '2027-02-12', 3)).toBe(true)
+    expect(shouldTalkToDoctor(start, goal, '2027-02-12', 4)).toBe(false)
   })
 
   it('counts days to the target date and stops at zero', () => {
