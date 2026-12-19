@@ -45,6 +45,20 @@ describe('workoutFor', () => {
     expect(earlier.items.some((item) => item.prescription.exercise === 'goblet_box_squat')).toBe(true)
   })
 
+  it('follows each exercise\'s ladder when given one, and lightens the third week', () => {
+    const phase2 = settings({ phase: 2, phase_started_on: '2026-12-20' })
+    const ladder = new Map([['goblet_box_squat', [{ feel: 'easy' as const, light: 'green' as const }, { feel: 'easy' as const, light: 'green' as const }]]])
+    const squat = (day: ReturnType<typeof workoutFor>) => day.items.find((item) => item.prescription.exercise === 'goblet_box_squat')?.prescription
+    // Sunday 20 December is strength A.
+    expect(squat(workoutFor(phase2, [], '2026-12-20', null, null, ladder))).toMatchObject({ dose: { en: '3 × 12' }, level: 2 })
+    expect(squat(workoutFor(phase2, [], '2026-12-20'))?.dose.en).toBe('3 × 10')
+    // Two weeks into the phase: step 1 with a set fewer.
+    const light = workoutFor(phase2, [], '2027-01-03', null, null, ladder)
+    expect(light.lightWeek).toBe(true)
+    expect(squat(light)?.dose.en).toBe('2 × 10')
+    expect(workoutFor(phase2, [], '2027-01-03').lightWeek).toBeUndefined()
+  })
+
   it('gives strength on Sunday, with warm-up and flexion work first', () => {
     const day = workoutFor(settings(), [], '2026-12-13')
     expect(day.kind).toBe('A')

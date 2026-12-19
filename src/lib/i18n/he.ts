@@ -121,6 +121,8 @@ export const he = {
     climbAfterLogged: 'האימון של היום כבר נרשם, אז הטיפוס משנה רק את שאר השבוע.',
     awayFromGym: 'אני לא בחדר כושר היום',
     awayFromGymNote: 'תרגילים שצריכים ציוד של חדר כושר מוחלפים בחלופה שאפשר לעשות בבית.',
+    levelTag: (level: number) => `מדרגה ${level}`,
+    lightWeek: 'שבוע קל: סט אחד פחות בכל תרגיל, כדי לתת לגוף להתאושש.',
     atHomeTag: 'חלופה לבית',
     details: 'פרטים',
     detailsAria: (name: string) => `פרטים על ${name}`,

@@ -33,6 +33,7 @@ import { guidedKey, minutesSince, restoreState, startState, type Feel, type Guid
 import { LoggedDay, LogView } from './LogView'
 import { Celebration, WeekCard } from './WeekCard'
 import { celebratedKey, weekProgress, weekStreak } from '../../lib/workouts/week'
+import { levelHistory, type LevelEntry } from '../../lib/workouts/progression'
 import { DayView, ProgramOverview } from './ProgramView'
 import { TodayReminder } from './TodayReminder'
 
@@ -69,6 +70,8 @@ interface Loaded {
   /** Logged days and climbs before this week, for the streak. */
   history: DayRecord[]
   pastClimbs: string[]
+  /** Each exercise's sessions this phase, for its ladder. */
+  ladder: Map<string, LevelEntry[]>
 }
 
 /** A tap on the notification's "another time" opens the app with this. */
@@ -151,7 +154,7 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
   const load = useCallback(async () => {
     setLoadError(false)
     try {
-      const [climbs, logged, videos, records, remindAt, mornings, lastDay, history, pastClimbs] = await Promise.all([
+      const [climbs, logged, videos, records, remindAt, mornings, lastDay, history, pastClimbs, phaseDays, phaseMornings] = await Promise.all([
         workoutApi.fetchClimbs(weekStart(today), addDays(today, 14)),
         workoutApi.fetchSession(today),
         workoutApi.fetchVideoLinks(),
@@ -164,6 +167,9 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
         // The streak is a nicety as well.
         workoutApi.fetchDayRecords(settings.program_start, weekStart(today)).catch(() => []),
         workoutApi.fetchClimbs(settings.program_start, addDays(weekStart(today), -1)).catch(() => []),
+        // The ladder only adjusts the doses: without it the plan stays as written.
+        workoutApi.fetchLog(settings.phase_started_on, addDays(today, -1)).catch(() => []),
+        workoutApi.fetchMornings(settings.phase_started_on, today).catch(() => []),
       ])
       setLoaded({
         climbs,
@@ -176,13 +182,14 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
         yesterday: lastDay.find((record) => record.date === addDays(today, -1))?.status ?? null,
         history,
         pastClimbs,
+        ladder: levelHistory(phaseDays, phaseMornings, settings.phase_started_on, today),
       })
       setReopened(false)
       setTicked(new Set((logged?.logs ?? []).filter((log) => log.sets_done > 0).map((log) => log.exercise_id)))
     } catch {
       setLoadError(true)
     }
-  }, [today, settings.program_start])
+  }, [today, settings.program_start, settings.phase_started_on])
 
   useEffect(() => {
     void load()
@@ -190,10 +197,14 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
 
   const day = useMemo(
     () =>
-      workoutFor(settings, loaded?.climbs ?? [], today, loaded?.session?.session_kind ?? null, {
+      workoutFor(
+        settings,
+        loaded?.climbs ?? [],
         today,
-        records: loaded?.records ?? [],
-      }),
+        loaded?.session?.session_kind ?? null,
+        { today, records: loaded?.records ?? [] },
+        loaded?.ladder ?? new Map(),
+      ),
     [settings, loaded, today],
   )
   const next = useMemo(
@@ -567,6 +578,7 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
               <section key={section} className="workout-section">
                 <h3 className="workout-section-title">{t.workouts.sections[section]}</h3>
                 {section === 'main' && day.note && <p className="muted small">{day.note[language]}</p>}
+                {section === 'main' && day.lightWeek && <p className="muted small workout-light-week">{t.workouts.lightWeek}</p>}
                 <ul className="workout-list">
                   {items.map(({ prescription }) => {
                     const exercise = EXERCISES[prescription.exercise]
@@ -590,7 +602,11 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
                           <span className="workout-item-text">
                             <span className="workout-item-name">{name}</span>
                             {atHome && <span className="workout-item-tag">{t.workouts.atHomeTag}</span>}
-                            <span className="workout-item-dose">{dose}</span>
+                            <span className="workout-item-dose">
+                              {dose}
+                              {prescription.level && ` · ${t.workouts.levelTag(prescription.level)}`}
+                            </span>
+                            {prescription.cue && <span className="workout-item-cue">{prescription.cue[language]}</span>}
                           </span>
                         </button>
                         <button

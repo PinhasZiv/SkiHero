@@ -262,6 +262,10 @@ export interface Prescription {
   dose: Localized
   /** Part of the power block that opens A and B in phases 3 and 4. */
   power?: true
+  /** The step of the ladder inside the phase, when above the first (progression.ts). */
+  level?: 2 | 3
+  /** What the step adds, shown with the dose. */
+  cue?: Localized
 }
 
 export interface SessionPlan {

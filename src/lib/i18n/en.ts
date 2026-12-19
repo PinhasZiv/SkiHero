@@ -121,6 +121,8 @@ export const en: Strings = {
     climbAfterLogged: "Today's session is already logged, so the climb only changes the rest of the week.",
     awayFromGym: "I'm not at the gym today",
     awayFromGymNote: 'Exercises that need gym equipment switch to an alternative you can do at home.',
+    levelTag: (level: number) => `step ${level}`,
+    lightWeek: 'Light week: one set fewer in each exercise, to let the body recover.',
     atHomeTag: 'At home',
     details: 'Details',
     detailsAria: (name: string) => `Details for ${name}`,
