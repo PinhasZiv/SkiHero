@@ -1,12 +1,9 @@
 // What the training log adds up to: the knee's trend, a summary to share
-// with the physio, a hint about the next phase, the set timer's hold time and
-// the next weight to try. Pure helpers, so they can be tested without a browser.
+// with the physio, a hint about the next phase and the set timer's hold time. Pure helpers, so they can be tested without a browser.
 
 import { addDays, daysBetween } from '../dates'
-import type { Language } from '../i18n/types'
 import { kneeSummary, type LogDay } from './log'
-import { EXERCISES, type ExerciseId, type Localized } from './program'
-import { shouldAddLoad } from './schedule'
+import type { Localized } from './program'
 import type { WorkoutSettings } from './today'
 
 /** One point of the knee chart: a day with a knee check. */
@@ -25,58 +22,6 @@ export function kneeTrend(days: readonly LogDay[], from: string, to: string): Tr
       return knee ? [{ date: day.session.session_on, pain: knee.pain, warning: knee.warning }] : []
     })
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
-}
-
-/** The exercises where a weight is worth writing down. */
-export const LOADABLE: ReadonlySet<ExerciseId> = new Set<ExerciseId>([
-  'box_squat',
-  'goblet_box_squat',
-  'supported_lunge',
-  'split_squat',
-  'sl_rdl',
-  'step_down',
-  'bridge',
-  'sl_bridge',
-  'calf_raise',
-  'sl_calf_raise',
-  'lateral_lunge',
-])
-
-export function isLoadable(id: string): boolean {
-  return LOADABLE.has(id as ExerciseId)
-}
-
-/** The last weight logged for an exercise. */
-export interface LastLoad {
-  date: string
-  load: number
-  repsInReserve: number | null
-}
-
-/** The newest logged weight of each exercise, from days newest first or in any order. */
-export function lastLoads(days: readonly LogDay[]): Record<string, LastLoad> {
-  const result: Record<string, LastLoad> = {}
-  for (const day of days) {
-    for (const log of day.logs) {
-      if (log.load_kg === null || log.sets_done <= 0) continue
-      const current = result[log.exercise_id]
-      if (!current || current.date < day.session.session_on) {
-        result[log.exercise_id] = { date: day.session.session_on, load: Number(log.load_kg), repsInReserve: log.reps_in_reserve }
-      }
-    }
-  }
-  return result
-}
-
-/**
- * The weight to try next, by the plan's "+2" rule: two or more good reps left
- * last time means a little more (1 kg under 10 kg, 2.5 kg from there),
- * otherwise the same again.
- */
-export function suggestLoad(last: LastLoad | undefined): number | null {
-  if (!last) return null
-  if (!shouldAddLoad(last.repsInReserve)) return last.load
-  return last.load + (last.load < 10 ? 1 : 2.5)
 }
 
 /**
@@ -108,20 +53,16 @@ export interface PhysioSummary {
   gaveWayDays: number
   warningDays: string[]
   notes: { date: string; text: string }[]
-  loads: { name: string; load: number; date: string }[]
 }
 
 /** The facts of the last four weeks, for the text the person shares with the physio. */
-export function physioSummary(days: readonly LogDay[], settings: WorkoutSettings, today: string, language: Language): PhysioSummary {
+export function physioSummary(days: readonly LogDay[], settings: WorkoutSettings, today: string): PhysioSummary {
   const back = addDays(today, -(SUMMARY_DAYS - 1))
   const from = back > settings.program_start ? back : settings.program_start
   const inRange = days.filter((day) => day.session.session_on >= from && day.session.session_on <= today)
   const trend = kneeTrend(inRange, from, today)
   const knees = inRange.map((day) => kneeSummary(day.session)).filter((knee) => knee !== null)
   const pains = trend.map((point) => point.pain)
-  const loads = Object.entries(lastLoads(inRange))
-    .map(([id, last]) => ({ name: EXERCISES[id as ExerciseId]?.name[language] ?? id, load: last.load, date: last.date }))
-    .sort((a, b) => a.name.localeCompare(b.name, language))
   return {
     from,
     to: today,
@@ -139,7 +80,6 @@ export function physioSummary(days: readonly LogDay[], settings: WorkoutSettings
       .filter((day) => day.session.note)
       .map((day) => ({ date: day.session.session_on, text: day.session.note as string }))
       .sort((a, b) => (a.date < b.date ? -1 : 1)),
-    loads,
   }
 }
 
@@ -150,13 +90,18 @@ export const READY_SESSIONS = 5
 /** The highest pain in that time, at most. */
 export const READY_MAX_PAIN = 2
 
+/** Days in the phase before the hint can say ready: the plan gives phase 1 a week. */
+export function minDaysInPhase(phase: number): number {
+  return phase === 1 ? 7 : READY_DAYS
+}
+
 export type Readiness =
   | { kind: 'ready'; sessions: number }
   | { kind: 'notYet'; sessions: number; warnings: number; maxPain: number | null; daysInPhase: number }
 
 /**
  * Whether the log looks like the phase is going well enough to look at the
- * gate checklist: two weeks in the phase, five sessions in the last two
+ * gate checklist: two weeks in the phase (one week in phase 1), five sessions in the last two
  * weeks, no warning sign and pain at 2 or less. Only a hint - moving on stays
  * the person's (and the physio's) decision. Null in the last phase.
  */
@@ -171,6 +116,6 @@ export function phaseReadiness(days: readonly LogDay[], settings: WorkoutSetting
   const maxPain = trend.length > 0 ? Math.max(...trend.map((point) => point.pain)) : null
   const daysInPhase = daysBetween(settings.phase_started_on, today) + 1
   const ready =
-    daysInPhase >= READY_DAYS && sessions >= READY_SESSIONS && warnings === 0 && maxPain !== null && maxPain <= READY_MAX_PAIN
+    daysInPhase >= minDaysInPhase(settings.phase) && sessions >= READY_SESSIONS && warnings === 0 && maxPain !== null && maxPain <= READY_MAX_PAIN
   return ready ? { kind: 'ready', sessions } : { kind: 'notYet', sessions, warnings, maxPain, daysInPhase }
 }

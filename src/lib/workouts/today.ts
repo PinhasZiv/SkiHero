@@ -149,19 +149,18 @@ export function finishStatus(ticked: number, total: number): Exclude<WorkoutStat
   return ticked >= total ? 'done' : 'partial'
 }
 
-/** The log rows for the ticked exercises: all of each one's sets. */
-export function logsFor(
-  items: readonly WorkoutItem[],
-  ticked: ReadonlySet<string>,
-  loads: Readonly<Record<string, { load: number; repsInReserve: number | null }>> = {},
-): ExerciseLog[] {
+/**
+ * The log rows for the ticked exercises: all of each one's sets. Weights are
+ * no longer logged (the columns stay, so older rows keep theirs).
+ */
+export function logsFor(items: readonly WorkoutItem[], ticked: ReadonlySet<string>): ExerciseLog[] {
   return items
     .filter((item) => ticked.has(item.prescription.exercise))
     .map((item) => ({
       exercise_id: item.prescription.exercise,
       sets_done: setsOf(item.prescription.dose),
-      load_kg: loads[item.prescription.exercise]?.load ?? null,
-      reps_in_reserve: loads[item.prescription.exercise]?.repsInReserve ?? null,
+      load_kg: null,
+      reps_in_reserve: null,
     }))
 }
 

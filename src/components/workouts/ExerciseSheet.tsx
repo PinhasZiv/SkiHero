@@ -7,8 +7,7 @@ import { isVideoUrl } from '../../lib/workouts/today'
 import { useDialog } from '../../lib/useDialog'
 import { ExerciseAnimation } from './ExerciseAnimation'
 import { SetTimer } from './SetTimer'
-import { WeightLog, type LoadEntry } from './WeightLog'
-import { holdSeconds, isLoadable, type LastLoad } from '../../lib/workouts/insights'
+import { holdSeconds } from '../../lib/workouts/insights'
 import { setsOf } from '../../lib/workouts/today'
 
 interface ExerciseSheetProps {
@@ -19,12 +18,8 @@ interface ExerciseSheetProps {
   onSaveVideo: (url: string) => Promise<void>
   onRemoveVideo: () => Promise<void>
   onClose: () => void
-  /** Today's workout: offer the set timer and, for strength work, the weight. */
-  today?: {
-    load: LoadEntry | undefined
-    lastLoad: LastLoad | undefined
-    onSaveLoad: (entry: LoadEntry) => void
-  }
+  /** Today's workout, not yet closed: offer the set timer. */
+  today?: boolean
 }
 
 /**
@@ -115,9 +110,6 @@ export function ExerciseSheet({
         )}
 
         {today && (hold !== null || sets > 1) && <SetTimer sets={sets} holdSeconds={hold} />}
-        {today && isLoadable(exercise.id) && !homeFirst && (
-          <WeightLog current={today.load} last={today.lastLoad} onSave={today.onSaveLoad} />
-        )}
 
         {atHome && (
           <section className="exercise-alt">

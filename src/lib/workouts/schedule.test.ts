@@ -154,10 +154,17 @@ describe('a missed session moves to the next free day', () => {
     expect(plan(nextSunday, nextSunday, done(SUN, MON, TUE, WED, THU))).toEqual(['A', 'D', 'B', 'D', 'C', null, null])
   })
 
-  it('never counts today, a later day, or a day before the program began as missed', () => {
+  it('never counts today or a later day as missed', () => {
     expect(plan(SUN, SUN, [])).toEqual(['A', 'D', 'B', 'D', 'C', null, null])
     expect(plan(THU, MON, [])).toEqual([null, 'A', 'D', 'B', 'D', 'C', null])
-    expect(plan(WED, WED, done(TUE), TUE)).toEqual(['A', 'D', 'B', 'D', 'C', null, null])
+  })
+
+  it('moves sessions planned before a mid-week start, so the first week keeps its A', () => {
+    // A program that starts on Monday: Sunday's A moves to the start day.
+    expect(plan(MON, MON, [], MON)).toEqual([null, 'A', 'D', 'B', 'D', 'C', null])
+    expect(plan(WED, WED, done(MON, TUE), MON)).toEqual([null, 'A', 'D', 'B', 'D', 'C', null])
+    // Starting on Sunday changes nothing.
+    expect(plan(SUN, SUN, [], SUN)).toEqual(['A', 'D', 'B', 'D', 'C', null, null])
   })
 
   it('leaves a missed rest day alone', () => {

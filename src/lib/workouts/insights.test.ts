@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   holdSeconds,
-  isLoadable,
   kneeTrend,
-  lastLoads,
+  minDaysInPhase,
   phaseReadiness,
   physioSummary,
-  suggestLoad,
 } from './insights'
 import type { LogDay } from './log'
 import type { ExerciseLog, WorkoutSession, WorkoutSettings } from './today'
@@ -64,30 +62,6 @@ describe('kneeTrend', () => {
   })
 })
 
-describe('weights', () => {
-  it('takes the newest weight of each exercise', () => {
-    const days = [
-      day('2026-12-10', {}, [log('box_squat', 12, 1)]),
-      day('2026-12-12', {}, [log('box_squat', 14, 2), log('bridge', null)]),
-    ]
-    expect(lastLoads(days)).toEqual({ box_squat: { date: '2026-12-12', load: 14, repsInReserve: 2 } })
-  })
-
-  it('adds a little only when two reps were left', () => {
-    expect(suggestLoad(undefined)).toBeNull()
-    expect(suggestLoad({ date: 'd', load: 14, repsInReserve: 1 })).toBe(14)
-    expect(suggestLoad({ date: 'd', load: 14, repsInReserve: 2 })).toBe(16.5)
-    expect(suggestLoad({ date: 'd', load: 6, repsInReserve: 3 })).toBe(7)
-    expect(suggestLoad({ date: 'd', load: 6, repsInReserve: null })).toBe(6)
-  })
-
-  it('asks for a weight on strength work only', () => {
-    expect(isLoadable('goblet_box_squat')).toBe(true)
-    expect(isLoadable('plank')).toBe(false)
-    expect(isLoadable('bike_warmup')).toBe(false)
-  })
-})
-
 describe('holdSeconds', () => {
   it('reads holds in seconds and nothing else', () => {
     expect(holdSeconds({ he: '', en: '3 × 30 s' })).toBe(30)
@@ -107,7 +81,7 @@ describe('physioSummary', () => {
       day('2026-12-08', { status: 'skipped', pain: null, new_swelling: null, gave_way: null }),
       day('2026-11-01', { pain: 9 }),
     ]
-    const summary = physioSummary(days, settings, '2026-12-14', 'he')
+    const summary = physioSummary(days, settings, '2026-12-14')
     expect(summary).toMatchObject({
       from: '2026-11-17',
       to: '2026-12-14',
@@ -121,12 +95,13 @@ describe('physioSummary', () => {
       gaveWayDays: 0,
       warningDays: ['2026-12-12'],
       notes: [{ date: '2026-12-12', text: 'נפיחות בערב' }],
-      loads: [{ name: 'סקוואט לספסל', load: 14, date: '2026-12-12' }],
     })
+    // Weights are no longer part of the summary.
+    expect(summary).not.toHaveProperty('loads')
   })
 
   it('starts no earlier than the program', () => {
-    expect(physioSummary([], { ...settings, program_start: '2026-12-10' }, '2026-12-14', 'en').from).toBe('2026-12-10')
+    expect(physioSummary([], { ...settings, program_start: '2026-12-10' }, '2026-12-14').from).toBe('2026-12-10')
   })
 })
 
@@ -146,6 +121,16 @@ describe('phaseReadiness', () => {
   it('waits two weeks into a new phase', () => {
     const fresh = { ...settings, phase: 2 as const, phase_started_on: '2026-12-05' }
     expect(phaseReadiness(calm, fresh, '2026-12-14')).toMatchObject({ kind: 'notYet', daysInPhase: 10 })
+  })
+
+  it('waits one week into phase 1, which the plan keeps to a week', () => {
+    const week = ['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-13'].map((date) => day(date, { pain: 1 }))
+    const phaseOne = { ...settings, phase: 1 as const, phase_started_on: '2026-12-08' }
+    expect(phaseReadiness(week, phaseOne, '2026-12-14')).toEqual({ kind: 'ready', sessions: 5 })
+    expect(phaseReadiness(week.slice(0, 4), phaseOne, '2026-12-12')).toMatchObject({ kind: 'notYet', daysInPhase: 5 })
+    expect(minDaysInPhase(1)).toBe(7)
+    expect(minDaysInPhase(2)).toBe(14)
+    expect(minDaysInPhase(4)).toBe(14)
   })
 
   it('has nothing to say in the last phase', () => {

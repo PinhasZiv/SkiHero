@@ -123,7 +123,7 @@ export interface DayRecord {
 export interface WeekHistory {
   /** The person's own today: days before it are over. */
   today: string
-  /** Days before the program began are never missed. */
+  /** Sessions planned before the program began move on, like a miss. */
   programStart: string
   /** Sessions logged this week, in any status. */
   records: readonly DayRecord[]
@@ -132,7 +132,9 @@ export interface WeekHistory {
 /**
  * The training days of the week holding `input.date`, after missed sessions
  * moved. Walks the past days of the week in order; a day that had a session
- * planned and has nothing done on it (no log, or a skip) is missed. That day
+ * planned and has nothing done on it (no log, or a skip) is missed. A day
+ * before the program began counts the same way, so a program that starts
+ * mid-week still gets the week's sessions from its first day on. That day
  * stops being a training day and the next non-training day of the same week
  * becomes one, so the rest of the week's sessions shift by a day. A miss with
  * no free day left in the week is dropped: the next week starts fresh.
@@ -147,7 +149,7 @@ export function trainingDaysAfterMisses(input: WeekPlanInput, history: WeekHisto
   for (let i = 0; i < 7; i += 1) {
     const date = addDays(start, i)
     if (date >= history.today) break
-    if (date < history.programStart || doneOn.has(date) || !days.has(i)) continue
+    if (doneOn.has(date) || !days.has(i)) continue
     const planned = planWeek({ ...input, trainingDays: [...days] }).days[i]?.session ?? null
     if (!planned) continue
     days.delete(i)

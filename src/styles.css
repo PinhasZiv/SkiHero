@@ -647,6 +647,21 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .exercise-video-form { display: flex; flex-direction: column; gap: 10px; }
 .exercise-close { margin-top: 8px; }
 .pain-value { font-weight: 650; }
+.pain-scale { display: grid; grid-template-columns: repeat(11, 1fr); gap: 4px; direction: ltr; }
+.pain-dot {
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 0;
+}
+.pain-dot-on { color: var(--on-accent); border-color: transparent; }
+.pain-dot-on.pain-ok { background: var(--accent); }
+.pain-dot-on.pain-mild { background: var(--due-soft); color: var(--text); border: 2px solid var(--due); }
+.pain-dot-on.pain-high { background: var(--late-soft); color: var(--text); border: 2px solid var(--late); }
 
 /* A looping stick-figure drawing of an exercise (ExerciseAnimation.tsx). */
 .exercise-animation { margin: 4px 0 0; display: flex; flex-direction: column; gap: 6px; }
