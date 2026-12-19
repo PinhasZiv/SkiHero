@@ -364,11 +364,15 @@ export function halveSets(dose: Localized): Localized {
   return { he: half(dose.he), en: half(dose.en) }
 }
 
-const TAPER_NOTE = L('הורדת עומס לפני הטיסה: אותם תרגילים באותה עצימות, בערך חצי מהסטים.', 'Taper before the flight: the same exercises at the same effort, about half the sets.')
+const TAPER_NOTE = L('הורדת עומס לפני הטיסה: תרגילי הכוח באותה עצימות, בערך חצי מהסטים ובלי קפיצות.', 'Taper before the flight: the strength exercises at the same effort, about half the sets and no jumps.')
 
-/** The taper's sessions: phase 4's, with about half the sets (Bosquet and others, 2007). */
+/**
+ * The taper's sessions: phase 4's strength work with about half the sets
+ * (Bosquet and others, 2007). The power block stays out: no hops or jumps in
+ * the last days before the flight.
+ */
 const halved = (plan: SessionPlan): SessionPlan => ({
-  main: plan.main.map((p) => ({ ...p, dose: halveSets(p.dose) })),
+  main: plan.main.filter((p) => !p.power).map((p) => ({ ...p, dose: halveSets(p.dose) })),
   note: TAPER_NOTE,
 })
 

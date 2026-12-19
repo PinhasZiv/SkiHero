@@ -113,12 +113,12 @@ describe('sessionPlan', () => {
     expect(sessionPlan(5, 'D', true)).toBeNull()
   })
 
-  it('tapers with phase 4\'s exercises and about half the sets', () => {
+  it('tapers with phase 4\'s strength work, about half the sets and no power block', () => {
     for (const kind of ['A', 'B'] as SessionKind[]) {
       const taper = sessionPlan(5, kind, true)
-      const full = sessionPlan(4, kind, true)
-      expect(taper?.main.map((p) => p.exercise)).toEqual(full?.main.map((p) => p.exercise))
-      expect(taper?.main.map((p) => p.dose)).toEqual(full?.main.map((p) => halveSets(p.dose)))
+      const strength = sessionPlan(4, kind, true)?.main.filter((p) => !p.power)
+      expect(taper?.main.map((p) => p.exercise)).toEqual(strength?.map((p) => p.exercise))
+      expect(taper?.main.map((p) => p.dose)).toEqual(strength?.map((p) => halveSets(p.dose)))
       expect(taper?.note?.en).toMatch(/half the sets/)
     }
   })
