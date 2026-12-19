@@ -43,7 +43,8 @@ import { TodayReminder } from './TodayReminder'
 const SECTIONS: WorkoutSection[] = ['warmUp', 'flexion', 'main']
 
 type View = 'today' | 'date' | 'log' | 'program'
-const VIEWS: View[] = ['today', 'date', 'log', 'program']
+/** The views of the progress tab, in the order of its switch. */
+const PROGRESS_VIEWS: View[] = ['log', 'program', 'date']
 
 /** The day the person said they are away from the gym, kept on this device. */
 const AWAY_KEY = 'skihero.workouts.awayFromGym'
@@ -106,14 +107,25 @@ function writeStored(key: string, value: string | null): void {
  * each one a tap away from how it is done, then a knee check that records
  * the session. Everything here is the signed-in person's own.
  */
-export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
+export function WorkoutScreen({
+  settings,
+  mode = 'today',
+  initialView = 'log',
+  onOpenPlan,
+}: {
+  settings: WorkoutSettings
+  /** The today tab shows today's workout; the progress tab, the log, the plan and any date. */
+  mode?: 'today' | 'progress'
+  initialView?: 'log' | 'program'
+  onOpenPlan?: () => void
+}) {
   const { t, language } = useI18n()
   const { today, session: auth, profile } = useApp()
   const toast = useToast()
   const userId = auth?.user.id ?? ''
 
   const [loaded, setLoaded] = useState<Loaded | null>(null)
-  const [view, setView] = useState<View>('today')
+  const [view, setView] = useState<View>(mode === 'progress' ? initialView : 'today')
   const [loadError, setLoadError] = useState(false)
   const [ticked, setTicked] = useState<Set<string>>(new Set())
   const [open, setOpen] = useState<Prescription | null>(null)
@@ -139,8 +151,8 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
 
   useEffect(() => {
     // The notification's "another time" lands on today's view.
-    if (pickReminder) setView('today')
-  }, [pickReminder])
+    if (pickReminder && mode === 'today') setView('today')
+  }, [pickReminder, mode])
 
   useEffect(() => {
     setAway(readAway(today))
@@ -457,7 +469,7 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
 
   const viewPicker = (
     <div className="segmented workout-views" role="group" aria-label={t.workouts.viewsLabel}>
-      {VIEWS.map((option) => (
+      {PROGRESS_VIEWS.map((option) => (
         <button
           key={option}
           type="button"
@@ -475,7 +487,7 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
     const video = { videos: loaded.videos, onSaveVideo: saveVideo, onRemoveVideo: removeVideo }
     return (
       <div className="screen fade-in workout-screen">
-        <Header settings={settings} today={today} />
+        <Header settings={settings} today={today} title={t.nav.progress} />
         {viewPicker}
         {view === 'date' ? (
           <DayView settings={settings} today={today} {...video} />
@@ -491,9 +503,8 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
   return (
     <div className="screen fade-in workout-screen">
       <Header settings={settings} today={today} />
-      {viewPicker}
 
-      {state === 'active' && <JourneyMap settings={settings} today={today} onOpen={() => setView('program')} />}
+      {state === 'active' && <JourneyMap settings={settings} today={today} onOpen={() => (onOpenPlan ? onOpenPlan() : setView('program'))} />}
 
       {asksMorning && <MorningCheck onSave={saveMorning} />}
       {morningLight && <KneeLightCard light={morningLight} />}
@@ -710,12 +721,12 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
   )
 }
 
-function Header({ settings, today }: { settings: WorkoutSettings; today: string }) {
+function Header({ settings, today, title }: { settings: WorkoutSettings; today: string; title?: string }) {
   const { t } = useI18n()
   const left = daysToGoal(today, settings.goal_date)
   return (
     <header className="screen-header">
-      <h1>{t.workouts.title}</h1>
+      <h1>{title ?? t.workouts.title}</h1>
       <p className="screen-subtitle">
         {t.workouts.phase(settings.phase)}
         {left > 0 && ` · ${t.workouts.daysToGoal(left)}`}

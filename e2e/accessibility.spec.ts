@@ -142,6 +142,7 @@ for (const scheme of ['light', 'dark'] as const) {
 
     test('the by-date and whole-plan views pass WCAG 2.2 AA and have thumb-sized controls', async ({ page }) => {
       await open(page, '/?tab=workouts', training())
+      await page.locator('.tab-bar').getByRole('button', { name: 'התקדמות' }).click()
       await page.getByRole('button', { name: 'לפי תאריך' }).click()
       await expect(page.locator('.workout-day-preview')).toBeVisible()
       await page.waitForTimeout(300)
@@ -149,6 +150,7 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(await smallTargets(page)).toEqual([])
 
       // The log, with a day opened.
+      await page.locator('.tab-bar').getByRole('button', { name: 'התקדמות' }).click()
       await page.getByRole('button', { name: 'יומן' }).click()
       await page.locator('.workout-log-day summary').first().click()
       await expect(page.locator('.workout-log-day[open] .logged-day')).toBeVisible()
@@ -156,6 +158,7 @@ for (const scheme of ['light', 'dark'] as const) {
       expect(await axeViolations(page)).toEqual([])
       expect(await smallTargets(page)).toEqual([])
 
+      await page.locator('.tab-bar').getByRole('button', { name: 'התקדמות' }).click()
       await page.getByRole('button', { name: 'כל התוכנית' }).click()
       await page.locator('.workout-session-details summary').first().click()
       await expect(page.locator('.workout-session-details[open] .workout-item').first()).toBeVisible()

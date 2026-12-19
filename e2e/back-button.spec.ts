@@ -24,7 +24,7 @@ test.describe('the back button', () => {
     await page.goBack()
     await expect(sheet).toHaveCount(0)
     // Still in the app, still on the training tab.
-    await expect(page.locator('.tab-bar').getByRole('button', { name: 'אימון' })).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('.tab-bar').getByRole('button', { name: 'היום' })).toHaveAttribute('aria-current', 'page')
   })
 
   test('returns from Settings to training, and only then leaves the app', async ({ page }) => {
@@ -35,7 +35,7 @@ test.describe('the back button', () => {
     await expect(page.locator('.tab-bar').getByRole('button', { name: 'הגדרות' })).toHaveAttribute('aria-current', 'page')
 
     await page.goBack()
-    await expect(page.locator('.tab-bar').getByRole('button', { name: 'אימון' })).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('.tab-bar').getByRole('button', { name: 'היום' })).toHaveAttribute('aria-current', 'page')
 
     await page.goBack()
     await expect(page).toHaveURL('about:blank')
@@ -50,7 +50,7 @@ test.describe('the back button', () => {
     await page.goBack()
     await expect(page.getByRole('heading', { level: 1, name: 'הגדרות' })).toBeVisible()
     await page.goBack()
-    await expect(page.locator('.tab-bar').getByRole('button', { name: 'אימון' })).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('.tab-bar').getByRole('button', { name: 'היום' })).toHaveAttribute('aria-current', 'page')
   })
 
   test('a sheet closed with its own button leaves no extra back step behind', async ({ page }) => {

@@ -42,7 +42,7 @@ test.describe("a reminder's link", () => {
     await seed(page, makeFakeDb({ workoutSettings: programSettings(), workoutClimbs: [appToday()] }))
     await page.goto('/?tab=workouts')
     await expect(page.getByRole('heading', { name: 'איזון וגמישות' })).toBeVisible()
-    await expect(page.locator('.tab-bar').getByRole('button', { name: 'אימון' })).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('.tab-bar').getByRole('button', { name: 'היום' })).toHaveAttribute('aria-current', 'page')
     await expect.poll(() => new URL(page.url()).search).toBe('')
   })
 
@@ -52,6 +52,6 @@ test.describe("a reminder's link", () => {
     await expect(page.locator('.tab-bar').getByRole('button', { name: 'הגדרות' })).toHaveAttribute('aria-current', 'page')
 
     await page.goto('/?tab=stats')
-    await expect(page.locator('.tab-bar').getByRole('button', { name: 'אימון' })).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('.tab-bar').getByRole('button', { name: 'היום' })).toHaveAttribute('aria-current', 'page')
   })
 })

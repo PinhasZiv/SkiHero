@@ -10,9 +10,9 @@ import { useWorkouts, WorkoutProvider } from './state/WorkoutState'
 import { applyLanguageToDocument, useI18n } from './lib/i18n'
 import { useBackClose } from './lib/useDialog'
 import { readParam, stripParam } from './lib/urlParams'
-import { DumbbellIcon, GearIcon, SkiMark } from './components/Icons'
+import { ChartIcon, DumbbellIcon, GearIcon, SkiMark } from './components/Icons'
 
-type Tab = 'workouts' | 'settings'
+type Tab = 'workouts' | 'progress' | 'settings'
 
 // The training screen carries the whole exercise library and its drawings,
 // so it is its own file: the sign-in and setup screens do not wait for it.
@@ -31,10 +31,11 @@ const WorkoutScreen = lazy(() => loadWorkoutScreen().then((module) => ({ default
 // per render.
 const TAB_ICONS: Record<Tab, (props: { size?: number }) => JSX.Element> = {
   workouts: DumbbellIcon,
+  progress: ChartIcon,
   settings: GearIcon,
 }
 
-const TABS: Tab[] = ['workouts', 'settings']
+const TABS: Tab[] = ['workouts', 'progress', 'settings']
 
 /** A notification can open the app on a specific tab (?tab=workouts). */
 function tabFromUrl(): Tab {
@@ -68,6 +69,8 @@ function Shell() {
   const { session, loading, error, stale, reload } = useApp()
   const { t } = useI18n()
   const [tab, setTab] = useState<Tab>(tabFromUrl)
+  // Which progress view to open on: the journey card opens the whole plan.
+  const [progressView, setProgressView] = useState<'log' | 'program'>('log')
   useEffect(() => stripParam('tab'), [])
   // Back from Settings returns to training; only from there does it leave.
   useBackClose(() => setTab('workouts'), tab !== 'workouts')
@@ -117,7 +120,16 @@ function Shell() {
       )}
 
       <main className="app-body">
-        {tab === 'workouts' && <TrainingTab />}
+        {tab === 'workouts' && (
+          <TrainingTab
+            mode="today"
+            onOpenPlan={() => {
+              setProgressView('program')
+              setTab('progress')
+            }}
+          />
+        )}
+        {tab === 'progress' && <TrainingTab key={progressView} mode="progress" initialView={progressView} />}
         {tab === 'settings' && <SettingsScreen />}
       </main>
 
@@ -129,7 +141,10 @@ function Shell() {
               key={id}
               type="button"
               className={tab === id ? 'tab tab-active' : 'tab'}
-              onClick={() => setTab(id)}
+              onClick={() => {
+                if (id === 'progress') setProgressView('log')
+                setTab(id)
+              }}
               aria-current={tab === id ? 'page' : undefined}
             >
               <Icon size={22} />
@@ -146,7 +161,15 @@ function Shell() {
  * The main tab: today's workout once the program is set up and on, and the
  * setup form until then - a first run, or a program switched off.
  */
-function TrainingTab() {
+function TrainingTab({
+  mode,
+  initialView,
+  onOpenPlan,
+}: {
+  mode: 'today' | 'progress'
+  initialView?: 'log' | 'program'
+  onOpenPlan?: () => void
+}) {
   const { t } = useI18n()
   const workouts = useWorkouts()
 
@@ -172,7 +195,7 @@ function TrainingTab() {
 
   return (
     <Suspense fallback={<p className="muted screen">{t.common.loading}</p>}>
-      <WorkoutScreen settings={workouts.settings} />
+      <WorkoutScreen settings={workouts.settings} mode={mode} initialView={initialView} onOpenPlan={onOpenPlan} />
     </Suspense>
   )
 }

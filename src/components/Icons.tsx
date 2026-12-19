@@ -41,3 +41,12 @@ export function DumbbellIcon({ size = 20 }: IconProps) {
     </svg>
   )
 }
+
+export function ChartIcon({ size = 20 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 20l6-9 4 5 3-4 5 8" />
+      <path d="M3 20h18" />
+    </svg>
+  )
+}
