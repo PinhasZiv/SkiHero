@@ -4,7 +4,7 @@ import { addDays } from '../../lib/dates'
 import { useI18n } from '../../lib/i18n'
 import * as workoutApi from '../../lib/workouts/api'
 import {
-  READY_DAYS,
+  minDaysInPhase,
   READY_SESSIONS,
   kneeTrend,
   phaseReadiness,
@@ -117,7 +117,7 @@ export function LogView({ settings, today }: { settings: WorkoutSettings; today:
           <p className="small">
             {readiness.kind === 'ready'
               ? t.workouts.log.readyBody(readiness.sessions)
-              : t.workouts.log.notYetBody(readiness.sessions, READY_SESSIONS, readiness.daysInPhase, READY_DAYS)}
+              : t.workouts.log.notYetBody(readiness.sessions, READY_SESSIONS, readiness.daysInPhase, minDaysInPhase(settings.phase))}
           </p>
         </section>
       )}
@@ -218,7 +218,7 @@ function ShareSummary({ days, settings, today }: { days: readonly LogDay[]; sett
   const toast = useToast()
 
   async function share() {
-    const summary = physioSummary(days, settings, today, language)
+    const summary = physioSummary(days, settings, today)
     const text = t.workouts.log.summaryText(summary, (iso) => formatDate(iso, language))
     try {
       if (typeof navigator.share === 'function') {

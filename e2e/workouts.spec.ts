@@ -131,6 +131,7 @@ test('today lists the session in order, and ticking and the knee check record it
   await page.getByRole('button', { name: 'סיום ובדיקת ברך' }).click()
   const sheet = page.getByRole('dialog', { name: 'איך הברך אחרי האימון?' })
   await expect(sheet).toBeVisible()
+  await sheet.getByRole('radio', { name: '0', exact: true }).click()
   await sheet.getByRole('button', { name: 'שמירה' }).click()
   await expect(page.getByText('האימון נרשם', { exact: true })).toBeVisible()
   await expect(page.getByText('נרשם אימון חלקי להיום.')).toBeVisible()
@@ -168,6 +169,7 @@ test('a knee warning sign in the check-in says to stop and see the physio', asyn
   await page.getByRole('checkbox', { name: /^אופניים נייחים/ }).click()
   await page.getByRole('button', { name: 'סיום ובדיקת ברך' }).click()
   const sheet = page.getByRole('dialog', { name: 'איך הברך אחרי האימון?' })
+  await sheet.getByRole('radio', { name: '1', exact: true }).click()
   await sheet.getByRole('button', { name: 'נפיחות חדשה' }).click()
   await sheet.getByRole('button', { name: 'שמירה' }).click()
 
@@ -182,7 +184,7 @@ test('pain above 3 is a warning sign too', async ({ page }) => {
   await page.getByRole('checkbox', { name: /^אופניים נייחים/ }).click()
   await page.getByRole('button', { name: 'סיום ובדיקת ברך' }).click()
   const sheet = page.getByRole('dialog', { name: 'איך הברך אחרי האימון?' })
-  await sheet.getByRole('slider').fill('4')
+  await sheet.getByRole('radio', { name: '4', exact: true }).click()
   await expect(sheet.getByText('כאב: 4')).toBeVisible()
   await sheet.getByRole('button', { name: 'שמירה' }).click()
   await expect(page.getByText('הברך שלחה סימן אזהרה')).toBeVisible()
@@ -247,7 +249,7 @@ test('a reopened day can be finished again, and the new check-in replaces the ol
   await page.getByRole('checkbox', { name: /^אופניים נייחים/ }).click()
   await page.getByRole('button', { name: 'סיום ובדיקת ברך' }).click()
   const sheet = page.getByRole('dialog', { name: 'איך הברך אחרי האימון?' })
-  await sheet.getByRole('slider').fill('2')
+  await sheet.getByRole('radio', { name: '2', exact: true }).click()
   await sheet.getByRole('button', { name: 'שמירה' }).click()
 
   const closed = page.locator('.day-closed')
@@ -513,7 +515,9 @@ test('away from the gym, gym exercises switch to their home versions, and it is 
   // Ticking the home version logs the same exercise.
   await page.getByRole('checkbox', { name: /^הליכה מהירה או צעידה במקום/ }).click()
   await page.getByRole('button', { name: 'סיום ובדיקת ברך' }).click()
-  await page.getByRole('dialog', { name: 'איך הברך אחרי האימון?' }).getByRole('button', { name: 'שמירה' }).click()
+  const checkIn = page.getByRole('dialog', { name: 'איך הברך אחרי האימון?' })
+  await checkIn.getByRole('radio', { name: '0', exact: true }).click()
+  await checkIn.getByRole('button', { name: 'שמירה' }).click()
   await expect(page.getByText('נרשם אימון חלקי להיום.')).toBeVisible()
   expect(db.workoutLogs?.map((log) => log.exercise_id)).toEqual(['bike_warmup'])
 
@@ -608,7 +612,8 @@ test('when the workout settings cannot be read, it says so and offers a retry - 
 
 test('a held exercise has a set timer that counts down and then rests', async ({ page }) => {
   await page.clock.install()
-  const db = makeFakeDb({ workoutSettings: settings() })
+  // A climbing day is balance work whatever the weekday, so the held stance is always there.
+  const db = makeFakeDb(balanceDay())
   await seed(page, db)
   await page.goto('/?tab=workouts')
   await page.getByRole('button', { name: 'פרטים על עמידה על רגל אחת' }).click()
@@ -620,9 +625,10 @@ test('a held exercise has a set timer that counts down and then rests', async ({
   await expect(sheet.getByText('מנוחה', { exact: true })).toBeVisible()
 })
 
-test('a weight saved for a strength exercise ticks it and is logged with the session', async ({ page }) => {
+test('strength exercises ask for no weight, and the session logs none', async ({ page }) => {
+  // A climbing day is balance work whatever the weekday, and it holds the supported lunge.
   const db = makeFakeDb({
-    workoutSettings: settings({ program_start: shift(-1), phase_started_on: shift(-1) }),
+    ...balanceDay(),
     workoutSessions: [{ id: 'ws-old', session_on: shift(-1), session_kind: 'B', phase: 1, status: 'done', pain: 0, new_swelling: false, gave_way: false, note: null }],
     workoutLogs: [{ session_id: 'ws-old', exercise_id: 'supported_lunge', sets_done: 3, load_kg: 8, reps_in_reserve: 3 }],
   })
@@ -630,17 +636,34 @@ test('a weight saved for a strength exercise ticks it and is logged with the ses
   await page.goto('/?tab=workouts')
   await page.getByRole('button', { name: 'פרטים על לאנג׳ עם תמיכת ידיים' }).click()
   const sheet = page.getByRole('dialog', { name: 'לאנג׳ עם תמיכת ידיים' })
-  await expect(sheet.getByText(/בפעם הקודמת: 8 ק״ג/)).toBeVisible()
-  await expect(sheet.getByText(/הצעה להיום: 9 ק״ג/)).toBeVisible()
-  await expect(sheet.getByLabel('משקל בק״ג')).toHaveValue('9')
-  await sheet.getByLabel('משקל בק״ג').fill('9,5')
-  await sheet.getByRole('button', { name: 'שמירת המשקל' }).click()
-  await expect(page.getByText('המשקל נשמר. הוא יירשם עם האימון כשמסיימים.')).toBeVisible()
+  await expect(sheet).toBeVisible()
+  await expect(sheet.getByText(/ק״ג/)).toHaveCount(0)
+  await expect(sheet.getByRole('spinbutton')).toHaveCount(0)
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('checkbox', { name: /^לאנג׳ עם תמיכת ידיים/ })).toHaveAttribute('aria-checked', 'true')
 
+  await page.getByRole('checkbox', { name: /^לאנג׳ עם תמיכת ידיים/ }).click()
   await page.getByRole('button', { name: 'סיום ובדיקת ברך' }).click()
-  await page.getByRole('dialog', { name: 'איך הברך אחרי האימון?' }).getByRole('button', { name: 'שמירה' }).click()
+  const checkIn = page.getByRole('dialog', { name: 'איך הברך אחרי האימון?' })
+  await checkIn.getByRole('radio', { name: '0', exact: true }).click()
+  await checkIn.getByRole('button', { name: 'שמירה' }).click()
   await expect(page.getByText('האימון נרשם', { exact: true })).toBeVisible()
-  expect(db.workoutLogs?.find((row) => row.session_id !== 'ws-old' && row.exercise_id === 'supported_lunge')).toMatchObject({ load_kg: 9.5 })
+  expect(db.workoutLogs?.find((row) => row.session_id !== 'ws-old' && row.exercise_id === 'supported_lunge')).toMatchObject({ load_kg: null })
+})
+
+test('the knee check needs a pain level picked, even 0', async ({ page }) => {
+  const db = makeFakeDb(balanceDay())
+  await seed(page, db)
+  await page.goto('/?tab=workouts')
+  await page.getByRole('checkbox', { name: /^אופניים נייחים/ }).click()
+  await page.getByRole('button', { name: 'סיום ובדיקת ברך' }).click()
+  const sheet = page.getByRole('dialog', { name: 'איך הברך אחרי האימון?' })
+  await expect(sheet.getByText('בחר רמת כאב')).toBeVisible()
+  await sheet.getByRole('button', { name: 'שמירה' }).click()
+  await expect(sheet.getByRole('alert')).toHaveText('צריך לבחור רמת כאב, גם אם היא 0.')
+  expect(db.workoutSessions ?? []).toHaveLength(0)
+  await sheet.getByRole('radio', { name: '0', exact: true }).click()
+  await expect(sheet.getByRole('radio', { name: '0', exact: true })).toHaveAttribute('aria-checked', 'true')
+  await sheet.getByRole('button', { name: 'שמירה' }).click()
+  await expect(page.getByText('האימון נרשם', { exact: true })).toBeVisible()
+  expect(db.workoutSessions?.[0]?.pain).toBe(0)
 })

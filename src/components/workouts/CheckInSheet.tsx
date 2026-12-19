@@ -3,6 +3,15 @@ import { errorMessage } from '../../lib/errors'
 import { useI18n } from '../../lib/i18n'
 import { useDialog } from '../../lib/useDialog'
 
+const PAIN_LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+/** The colour of a picked pain level: the plan accepts up to 3. */
+export function painTone(level: number): 'pain-ok' | 'pain-mild' | 'pain-high' {
+  if (level <= 2) return 'pain-ok'
+  if (level <= 3) return 'pain-mild'
+  return 'pain-high'
+}
+
 export interface CheckInAnswers {
   pain: number
   newSwelling: boolean
@@ -17,8 +26,9 @@ interface CheckInSheetProps {
 
 /**
  * The knee check after a session: pain, new swelling, giving way. The plan's
- * stop rule reads these (assessCheckIn), so they are asked every time, and
- * each answer starts at "fine" rather than unset.
+ * stop rule reads these (assessCheckIn), so they are asked every time. Pain
+ * starts unpicked, so a quick tap on Save cannot record a 0 nobody chose; the
+ * two yes/no answers start at "no".
  */
 export function CheckInSheet({ onSave, onCancel }: CheckInSheetProps) {
   const { t } = useI18n()
@@ -26,7 +36,7 @@ export function CheckInSheet({ onSave, onCancel }: CheckInSheetProps) {
   const { titleId, dialogProps } = useDialog<HTMLDivElement>(() => {
     if (!busy) onCancel()
   })
-  const [pain, setPain] = useState(0)
+  const [pain, setPain] = useState<number | null>(null)
   const [newSwelling, setNewSwelling] = useState(false)
   const [gaveWay, setGaveWay] = useState(false)
   const [note, setNote] = useState('')
@@ -34,6 +44,10 @@ export function CheckInSheet({ onSave, onCancel }: CheckInSheetProps) {
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (pain === null) {
+      setError(t.workouts.checkIn.pickPain)
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -50,21 +64,27 @@ export function CheckInSheet({ onSave, onCancel }: CheckInSheetProps) {
         <form className="sheet-form" onSubmit={(event) => void submit(event)}>
           <h2 id={titleId}>{t.workouts.checkIn.title}</h2>
 
-          <label className="field">
-            <span>{t.workouts.checkIn.pain}</span>
-            <input
-              type="range"
-              min={0}
-              max={10}
-              step={1}
-              value={pain}
-              onChange={(event) => setPain(Number(event.target.value))}
-              aria-valuetext={t.workouts.checkIn.painValue(pain)}
-            />
-            <output className="pain-value" aria-hidden="true">
-              {t.workouts.checkIn.painValue(pain)}
-            </output>
-          </label>
+          <div className="field">
+            <span id={`${titleId}-pain`}>{t.workouts.checkIn.pain}</span>
+            <div className="pain-scale" role="radiogroup" aria-labelledby={`${titleId}-pain`}>
+              {PAIN_LEVELS.map((level) => (
+                <button
+                  key={level}
+                  type="button"
+                  role="radio"
+                  aria-checked={pain === level}
+                  className={pain === level ? `pain-dot pain-dot-on ${painTone(level)}` : 'pain-dot'}
+                  onClick={() => {
+                    setPain(level)
+                    setError(null)
+                  }}
+                >
+                  {level}
+                </button>
+              ))}
+            </div>
+            <output className="pain-value">{pain === null ? t.workouts.checkIn.painUnset : t.workouts.checkIn.painValue(pain)}</output>
+          </div>
 
           <button
             type="button"

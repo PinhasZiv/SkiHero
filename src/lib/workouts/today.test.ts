@@ -183,13 +183,10 @@ describe('finishing a session', () => {
     ])
   })
 
-  it('saves the weight logged for a ticked exercise only', () => {
+  it('logs no weight, even for strength work', () => {
     const day = workoutFor(settings(), [], '2026-12-13')
-    const logs = logsFor(day.items, new Set(['box_squat']), {
-      box_squat: { load: 12.5, repsInReserve: 2 },
-      bridge: { load: 10, repsInReserve: null },
-    })
-    expect(logs).toEqual([{ exercise_id: 'box_squat', sets_done: 3, load_kg: 12.5, reps_in_reserve: 2 }])
+    const logs = logsFor(day.items, new Set(['box_squat']))
+    expect(logs).toEqual([{ exercise_id: 'box_squat', sets_done: 3, load_kg: null, reps_in_reserve: null }])
   })
 })
 
