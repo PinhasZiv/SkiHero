@@ -188,8 +188,6 @@ describe('finishing a session', () => {
     const logs = logsFor(day.items, new Set(['box_squat']))
     expect(logs).toEqual([{ exercise_id: 'box_squat', sets_done: 3, load_kg: null, reps_in_reserve: null }])
   })
-    expect(logs).toEqual([{ exercise_id: 'box_squat', sets_done: 3, load_kg: 12.5, reps_in_reserve: 2 }])
-  })
 })
 
 describe('settingsProblem', () => {
