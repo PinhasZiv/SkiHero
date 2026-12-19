@@ -801,3 +801,30 @@ text.anim-limit { fill: var(--gold); font-size: 5px; font-weight: 700; }
 .hop-form { display: flex; flex-direction: column; gap: 8px; }
 .hop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .hop-actions { display: flex; gap: 8px; }
+
+/* The week at a glance (Q6, M5) and the celebration after a session. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.week-card { display: flex; gap: 14px; align-items: center; }
+.week-card h3 { margin: 0; }
+.week-card-text { display: flex; flex-direction: column; gap: 4px; }
+.week-ring { flex: none; transform: rotate(-90deg); }
+.week-ring circle { fill: none; stroke-width: 6; }
+.week-ring-track { stroke: var(--surface-2); }
+.week-ring-fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 0.6s ease; }
+.week-dots { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.week-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--border); }
+.week-dot-done { background: var(--accent); border-color: var(--accent); }
+.week-dot-partial { background: var(--accent-soft); border-color: var(--accent); }
+.week-dot-planned { background: transparent; border-color: var(--accent); }
+.week-dot-missed, .week-dot-skipped { background: var(--due-soft); border-color: var(--due); }
+.week-streak { margin: 0; }
+.celebration { position: fixed; inset: 0; pointer-events: none; display: flex; align-items: flex-start; justify-content: center; z-index: 60; }
+.celebration-text { margin-top: 18vh; padding: 12px 18px; border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: var(--shadow); font-weight: 600; animation: pop-in 0.3s ease; }
+.celebration-snow { position: absolute; inset: 0; overflow: hidden; }
+.celebration-flake { position: absolute; top: -24px; color: var(--accent); font-size: 18px; animation: celebration-fall 1.5s ease-in forwards; }
+@keyframes celebration-fall { to { transform: translateY(70vh); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .celebration-snow { display: none; }
+  .week-ring-fill { transition: none; }
+  .celebration-text { animation: none; }
+}

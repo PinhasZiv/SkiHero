@@ -7,6 +7,7 @@
 
 import type { HopTest } from '../workouts/hops'
 import type { PhysioSummary } from '../workouts/insights'
+import type { DayMark } from '../workouts/week'
 import type { Strings } from './he'
 
 /** The hop tests' names, also used in the physio summary. */
@@ -195,6 +196,21 @@ export const en: Strings = {
       cancel: 'Cancel',
       needBoth: 'Enter at least one try per leg, above zero.',
       saved: 'Result saved',
+    },
+    week: {
+      title: 'This week',
+      count: (done: number, planned: number) => `${done} of ${planned} sessions`,
+      daysLabel: 'Days of the week',
+      marks: {
+        done: 'Done',
+        partial: 'Partly done',
+        skipped: 'Skipped',
+        planned: 'Planned',
+        missed: 'Missed',
+        rest: 'Rest',
+      } as Record<DayMark, string>,
+      streak: (weeks: number) => (weeks === 1 ? 'One week in a row with 80% of sessions' : `${weeks} weeks in a row with 80% of sessions`),
+      celebrate: (done: number, planned: number) => `Well done! ${done} of ${planned} sessions this week.`,
     },
     morning: {
       title: 'How is the knee this morning?',
