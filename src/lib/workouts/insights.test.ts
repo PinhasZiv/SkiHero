@@ -3,6 +3,7 @@ import {
   holdSeconds,
   kneeTrend,
   minDaysInPhase,
+  morningWarning,
   phaseReadiness,
   physioSummary,
 } from './insights'
@@ -100,6 +101,22 @@ describe('physioSummary', () => {
     expect(summary).not.toHaveProperty('loads')
   })
 
+  it('adds the mornings and the average effort', () => {
+    const days = [day('2026-12-12', { pain: 1, effort: 4 }), day('2026-12-10', { pain: 1, effort: 3 }), day('2026-12-09', { pain: 1 })]
+    const mornings = [
+      { check_on: '2026-12-13', pain: 2, more_swelling: true },
+      { check_on: '2026-12-11', pain: 1, more_swelling: false },
+      { check_on: '2026-10-01', pain: 9, more_swelling: true },
+    ]
+    expect(physioSummary(days, settings, '2026-12-14', mornings)).toMatchObject({
+      mornings: 2,
+      avgMorningPain: 1.5,
+      morningSwellingDays: 1,
+      avgEffort: 3.5,
+    })
+    expect(physioSummary(days, settings, '2026-12-14')).toMatchObject({ mornings: 0, avgMorningPain: null })
+  })
+
   it('starts no earlier than the program', () => {
     expect(physioSummary([], { ...settings, program_start: '2026-12-10' }, '2026-12-14').from).toBe('2026-12-10')
   })
@@ -131,6 +148,16 @@ describe('phaseReadiness', () => {
     expect(minDaysInPhase(1)).toBe(7)
     expect(minDaysInPhase(2)).toBe(14)
     expect(minDaysInPhase(4)).toBe(14)
+  })
+
+  it('counts a bad morning as a warning sign', () => {
+    const swollen = [{ check_on: '2026-12-12', pain: 1, more_swelling: true }]
+    expect(phaseReadiness(calm, settings, '2026-12-14', swollen)).toMatchObject({ kind: 'notYet', warnings: 1 })
+    const sore = [{ check_on: '2026-12-12', pain: 4, more_swelling: false }]
+    expect(phaseReadiness(calm, settings, '2026-12-14', sore)).toMatchObject({ kind: 'notYet', warnings: 1 })
+    const fine = [{ check_on: '2026-12-12', pain: 2, more_swelling: false }]
+    expect(phaseReadiness(calm, settings, '2026-12-14', fine)).toEqual({ kind: 'ready', sessions: 5 })
+    expect(morningWarning({ check_on: 'd', pain: 3, more_swelling: false })).toBe(false)
   })
 
   it('has nothing to say in the last phase', () => {

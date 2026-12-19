@@ -29,6 +29,7 @@ import {
   workoutReminderDue,
   type WorkoutReminderSettings,
 } from '../_shared/workoutReminders.ts'
+import { composeMorningCheck, morningCheckDue } from '../_shared/morningCheck.ts'
 import { weekStart, type DayRecord } from '../_shared/workoutSchedule.ts'
 
 interface Profile {
@@ -136,7 +137,7 @@ Deno.serve(async (request) => {
   if (candidates.length) {
     const userIds = candidates.map((row) => row.user_id)
     // Wide enough for every time zone's "today" and the week around it.
-    const [climbs, sessions, overrides] = await Promise.all([
+    const [climbs, sessions, overrides, mornings] = await Promise.all([
       admin
         .from('workout_climbs')
         .select('user_id, climbed_on')
@@ -157,8 +158,15 @@ Deno.serve(async (request) => {
         .in('user_id', userIds)
         .gte('local_date', addDays(utcToday, -1))
         .lte('local_date', addDays(utcToday, 1)),
+      // This morning's knee answers - today is within a day of UTC's.
+      admin
+        .from('workout_morning_checks')
+        .select('user_id, check_on')
+        .in('user_id', userIds)
+        .gte('check_on', addDays(utcToday, -1))
+        .lte('check_on', addDays(utcToday, 1)),
     ])
-    const loadError = climbs.error ?? sessions.error ?? overrides.error
+    const loadError = climbs.error ?? sessions.error ?? overrides.error ?? mornings.error
     if (loadError) {
       console.error('loading workout days failed', loadError.message)
       return json({ error: loadError.message }, 500)
@@ -171,6 +179,7 @@ Deno.serve(async (request) => {
     }[]
     const climbRows = (climbs.data ?? []) as { user_id: string; climbed_on: string }[]
     const sessionRows = (sessions.data ?? []) as { user_id: string; session_on: string; status: DayRecord['status'] }[]
+    const morningRows = (mornings.data ?? []) as { user_id: string; check_on: string }[]
 
     for (const row of candidates) {
       const profile = profilesById.get(row.user_id)
@@ -180,6 +189,44 @@ Deno.serve(async (request) => {
       const from = weekStart(localDate)
       const moved = overrideRows.find((o) => o.user_id === row.user_id && o.local_date === localDate) ?? null
       const localMinutes = minutesOfDayIn(profile.timezone, now)
+      const language: Language = isLanguage(profile.language) ? profile.language : 'he'
+
+      // The morning after a session: one question about the knee, at 08:00.
+      const yesterday = ownSessions.find((session) => session.session_on === addDays(localDate, -1))?.status ?? null
+      const morningDue = morningCheckDue({
+        active: row.enabled && localDate >= row.program_start && localDate < row.goal_date,
+        yesterday,
+        answered: morningRows.some((m) => m.user_id === row.user_id && m.check_on === localDate),
+        localMinutes,
+        windowMinutes: WINDOW_MINUTES,
+      })
+      if (morningDue) {
+        const morning = composeMorningCheck(language)
+        if (dryRun) {
+          report.push({ workout: { user: profile.display_name ?? row.user_id, slot: 'morning', body: morning.body } })
+        } else {
+          const claim = await admin
+            .from('workout_reminder_log')
+            .insert({ user_id: row.user_id, local_date: localDate, slot: 'morning' })
+            .select('user_id')
+          if (!claim.error && claim.data?.length) {
+            sent += await pushToSubscriptions(
+              subsByUser.get(row.user_id) ?? [],
+              {
+                title: morning.title,
+                body: morning.body,
+                lang: language,
+                dir: language === 'he' ? 'rtl' : 'ltr',
+                // Its own tag, so it never replaces the day's workout reminder.
+                tag: `skihero-morning-${localDate}`,
+                tab: 'workouts',
+              },
+              config.vapid,
+            )
+          }
+        }
+      }
+
       const due = workoutReminderDue({
         settings: row,
         climbDates: climbRows.filter((climb) => climb.user_id === row.user_id).map((climb) => climb.climbed_on),
@@ -193,7 +240,6 @@ Deno.serve(async (request) => {
         override: moved ? { remindAt: moved.remind_at, sent: moved.sent_at !== null } : null,
       })
       if (!due) continue
-      const language: Language = isLanguage(profile.language) ? profile.language : 'he'
       const { title, body } = composeWorkoutReminder(due, language)
 
       if (dryRun) {

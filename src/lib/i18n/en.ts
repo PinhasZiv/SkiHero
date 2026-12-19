@@ -168,6 +168,19 @@ export const en: Strings = {
       note: 'Note (optional)',
       save: 'Save',
     },
+    morning: {
+      title: 'How is the knee this morning?',
+      body: "One question after yesterday's workout: what counts is whether the pain settled by morning.",
+      pain: 'Knee pain now (0 to 10)',
+      swelling: 'More swollen than yesterday',
+      save: 'Save',
+      saved: 'Saved. Thank you!',
+      lights: {
+        green: { title: 'The knee is calm', advice: 'Carry on as usual, and step an exercise up if it felt too easy.' },
+        yellow: { title: 'The knee is a little sensitive', advice: 'Next workout: the same dose with one set fewer, and no stepping up.' },
+        red: { title: 'The knee sent a warning sign', advice: 'No strength work until you talk to the physio. Light mobility work is fine.' },
+      } as Record<'green' | 'yellow' | 'red', { title: string; advice: string }>,
+    },
     guided: {
       start: 'Start a guided workout',
       resume: 'Resume the guided workout',
@@ -269,6 +282,10 @@ export const en: Strings = {
             : 'No knee checks logged',
           `New swelling: ${s.swellingDays} days · knee gave way: ${s.gaveWayDays} days`,
           s.warningDays.length > 0 ? `Days with a warning sign: ${s.warningDays.map(date).join(', ')}` : 'No days with a warning sign',
+          s.mornings > 0
+            ? `Pain the morning after: average ${s.avgMorningPain} of 10 (${s.mornings} mornings) · morning swelling: ${s.morningSwellingDays} days`
+            : 'No morning checks logged',
+          ...(s.avgEffort !== null ? [`Average effort: ${s.avgEffort} of 5`] : []),
           ...(s.notes.length > 0 ? ['Notes:', ...s.notes.map((n) => `- ${date(n.date)}: ${n.text}`)] : []),
         ].join('\n'),
     },

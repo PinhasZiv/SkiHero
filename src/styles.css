@@ -775,3 +775,14 @@ text.anim-limit { fill: var(--gold); font-size: 5px; font-weight: 700; }
 @media (prefers-reduced-motion: reduce) {
   .guided-progress span { transition: none; }
 }
+
+/* ------------------------------------------------------ morning and light --- */
+
+.morning-check { display: flex; flex-direction: column; gap: 10px; }
+.morning-check h3 { margin: 0; }
+.knee-light { display: flex; gap: 12px; align-items: flex-start; }
+.knee-light h3 { margin: 0 0 2px; }
+.knee-light-dot { flex: none; width: 14px; height: 14px; margin-top: 5px; border-radius: 50%; }
+.knee-light-green .knee-light-dot { background: var(--accent); }
+.knee-light-yellow .knee-light-dot { background: var(--due); }
+.knee-light-red .knee-light-dot { background: var(--late); }

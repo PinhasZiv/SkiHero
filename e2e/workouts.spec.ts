@@ -743,3 +743,85 @@ test('a session saved without an effort sends no effort at all', async ({ page }
   expect(db.workoutSessions?.[0]).not.toHaveProperty('effort')
   expect(db.workoutSessions?.[0]).not.toHaveProperty('duration_min')
 })
+
+function morningAt(hour: number): Date {
+  // The app's own today at this hour, Jerusalem time (UTC+2 in winter, UTC+3 in summer).
+  const local = new Date(`${appToday()}T${String(hour).padStart(2, '0')}:00:00+02:00`)
+  return local
+}
+
+function afterYesterday(extra: Partial<FakeDb> = {}): FakeDb {
+  return makeFakeDb({
+    ...balanceDay(),
+    workoutSettings: settings({ program_start: shift(-8), phase_started_on: shift(-8) }),
+    workoutSessions: [{ id: 'ws-y', session_on: shift(-1), session_kind: 'B', phase: 1, status: 'done', pain: 1, new_swelling: false, gave_way: false, note: null }],
+    ...extra,
+  })
+}
+
+test('the morning after a session asks about the knee, and a calm answer shows green', async ({ page }) => {
+  await page.clock.setFixedTime(morningAt(9))
+  const db = afterYesterday()
+  await seed(page, db)
+  await page.goto('/?tab=workouts')
+  const card = page.locator('.morning-check')
+  await expect(card.getByRole('heading', { name: 'איך הברך הבוקר?' })).toBeVisible()
+  await card.getByRole('button', { name: 'שמירה' }).click()
+  await expect(card.getByRole('alert')).toHaveText('צריך לבחור רמת כאב, גם אם היא 0.')
+  await card.getByRole('radio', { name: '2', exact: true }).click()
+  await card.getByRole('button', { name: 'שמירה' }).click()
+  await expect(page.getByText('נשמר. תודה!')).toBeVisible()
+  await expect(page.locator('.morning-check')).toHaveCount(0)
+  await expect(page.locator('.knee-light-green').getByRole('heading', { name: 'הברך רגועה' })).toBeVisible()
+  expect(db.workoutMornings).toEqual([{ check_on: appToday(), pain: 2, more_swelling: false }])
+})
+
+test('morning pain above the usual mornings shows yellow, and more swelling shows red', async ({ page }) => {
+  await page.clock.setFixedTime(morningAt(9))
+  const db = afterYesterday({
+    workoutMornings: [
+      { check_on: shift(-3), pain: 0, more_swelling: false },
+      { check_on: shift(-2), pain: 0, more_swelling: false },
+    ],
+  })
+  await seed(page, db)
+  await page.goto('/?tab=workouts')
+  const card = page.locator('.morning-check')
+  await card.getByRole('radio', { name: '2', exact: true }).click()
+  await card.getByRole('button', { name: 'שמירה' }).click()
+  await expect(page.locator('.knee-light-yellow').getByRole('heading', { name: 'הברך קצת רגישה' })).toBeVisible()
+})
+
+test('a morning with more swelling shows the red light', async ({ page }) => {
+  await page.clock.setFixedTime(morningAt(9))
+  const db = afterYesterday()
+  await seed(page, db)
+  await page.goto('/?tab=workouts')
+  const card = page.locator('.morning-check')
+  await card.getByRole('radio', { name: '1', exact: true }).click()
+  await card.getByRole('button', { name: 'נפוחה יותר מאתמול' }).click()
+  await card.getByRole('button', { name: 'שמירה' }).click()
+  await expect(page.locator('.knee-light-red').getByRole('heading', { name: 'הברך שלחה סימן אזהרה' })).toBeVisible()
+  expect(db.workoutMornings?.[0]).toMatchObject({ more_swelling: true })
+})
+
+test('no morning question after noon, after a skipped day, or with nothing logged yesterday', async ({ page }) => {
+  await page.clock.setFixedTime(morningAt(13))
+  await seed(page, afterYesterday())
+  await page.goto('/?tab=workouts')
+  await expect(page.getByRole('button', { name: 'התחלת אימון מודרך' })).toBeVisible()
+  await expect(page.locator('.morning-check')).toHaveCount(0)
+})
+
+test('no morning question after a skipped session', async ({ page }) => {
+  await page.clock.setFixedTime(morningAt(9))
+  await seed(
+    page,
+    afterYesterday({
+      workoutSessions: [{ id: 'ws-y', session_on: shift(-1), session_kind: 'B', phase: 1, status: 'skipped', pain: null, new_swelling: null, gave_way: null, note: null }],
+    }),
+  )
+  await page.goto('/?tab=workouts')
+  await expect(page.getByRole('button', { name: 'התחלת אימון מודרך' })).toBeVisible()
+  await expect(page.locator('.morning-check')).toHaveCount(0)
+})
