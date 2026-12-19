@@ -83,3 +83,14 @@ test.describe('on a narrow phone', () => {
     }
   })
 })
+
+test('the journey to the summit shows the days to the flight and opens the whole plan', async ({ page }) => {
+  // Training every day, 60 days to the flight, the first day of phase 1.
+  await seed(page, makeFakeDb({ workoutSettings: programSettings() }))
+  await page.goto('/?tab=workouts')
+  const journey = page.getByRole('button', { name: 'המסע לפסגה: שלב 1 מתוך 5, 60 ימים לטיסה. פתיחת התוכנית' })
+  await expect(journey).toBeVisible()
+  await expect(journey.getByTestId('journey-dot')).toBeVisible()
+  await journey.click()
+  await expect(page.getByRole('heading', { name: 'בכל אימון, לפני התרגילים של היום' })).toBeVisible()
+})

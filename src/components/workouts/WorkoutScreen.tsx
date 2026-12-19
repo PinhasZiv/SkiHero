@@ -32,6 +32,7 @@ import { minutesOfDayIn } from '../../lib/dates'
 import { guidedKey, minutesSince, restoreState, startState, type Feel, type GuidedState } from '../../lib/workouts/guided'
 import { LoggedDay, LogView } from './LogView'
 import { Celebration, WeekCard } from './WeekCard'
+import { JourneyMap } from './JourneyMap'
 import { SkiDayCard, TripSummaryCard } from './SkiWeek'
 import { showsTripSummary, tripDay, tripSummary } from '../../lib/workouts/trip'
 import { celebratedKey, weekProgress, weekStreak } from '../../lib/workouts/week'
@@ -491,6 +492,8 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
     <div className="screen fade-in workout-screen">
       <Header settings={settings} today={today} />
       {viewPicker}
+
+      {state === 'active' && <JourneyMap settings={settings} today={today} onOpen={() => setView('program')} />}
 
       {asksMorning && <MorningCheck onSave={saveMorning} />}
       {morningLight && <KneeLightCard light={morningLight} />}
