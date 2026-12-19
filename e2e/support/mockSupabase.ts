@@ -56,6 +56,8 @@ export interface FakeWorkoutSession {
   new_swelling: boolean | null
   gave_way: boolean | null
   note: string | null
+  effort?: number | null
+  duration_min?: number | null
 }
 
 export interface FakeExerciseLog {
@@ -64,6 +66,7 @@ export interface FakeExerciseLog {
   sets_done: number
   load_kg: number | null
   reps_in_reserve: number | null
+  feel?: 'easy' | 'right' | 'hard' | null
 }
 
 export function makeFakeDb(overrides?: Partial<FakeDb>): FakeDb {

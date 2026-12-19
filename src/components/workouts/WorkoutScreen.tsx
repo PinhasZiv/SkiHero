@@ -24,6 +24,8 @@ import { CheckIcon } from '../Icons'
 import { useToast } from '../Toast'
 import { CheckInSheet, type CheckInAnswers } from './CheckInSheet'
 import { ExerciseSheet } from './ExerciseSheet'
+import { GuidedSession } from './GuidedSession'
+import { guidedKey, minutesSince, restoreState, startState, type Feel, type GuidedState } from '../../lib/workouts/guided'
 import { LoggedDay, LogView } from './LogView'
 import { DayView, ProgramOverview } from './ProgramView'
 import { TodayReminder } from './TodayReminder'
@@ -58,6 +60,25 @@ interface Loaded {
 
 /** A tap on the notification's "another time" opens the app with this. */
 const REMINDER_PARAM = 'reminder'
+/** ?start=1 opens straight into the guided session (the reminder's link). */
+const START_PARAM = 'start'
+
+function readStored(key: string): string | null {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function writeStored(key: string, value: string | null): void {
+  try {
+    if (value === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, value)
+  } catch {
+    // Private browsing can refuse storage; the session still runs for this visit.
+  }
+}
 
 /**
  * Today's session from the ski-prep plan: the list of exercises to tick off,
@@ -82,9 +103,14 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
   // the person opens it again to change something.
   const [reopened, setReopened] = useState(false)
   const [pickReminder] = useState(() => readParam(REMINDER_PARAM) === 'today')
+  const [startRequested, setStartRequested] = useState(() => readParam(START_PARAM) === '1')
+  // The guided session on screen, if open; its place is also kept on this device.
+  const [guided, setGuided] = useState<GuidedState | null>(null)
+  const [feels, setFeels] = useState<Record<string, Feel>>({})
 
   useEffect(() => {
     stripParam(REMINDER_PARAM)
+    stripParam(START_PARAM)
   }, [])
 
   useEffect(() => {
@@ -143,6 +169,15 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
     [day.kind, settings, loaded, today],
   )
   const state = programState(settings, today)
+
+  // The reminder's link (?start=1) opens the guided session once the day is loaded.
+  useEffect(() => {
+    if (!startRequested || !loaded) return
+    setStartRequested(false)
+    if (!loaded.session && day.kind && day.items.length > 0) openGuided()
+    // openGuided reads the same day and ticks; running once per request is the point.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startRequested, loaded, day])
 
   if (loadError) {
     return (
@@ -206,7 +241,7 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
 
   async function record(status: WorkoutSession['status'], answers: CheckInAnswers | null) {
     if (!day.kind) return
-    const logs = status === 'skipped' ? [] : logsFor(day.items, ticked)
+    const logs = status === 'skipped' ? [] : logsFor(day.items, ticked, feels)
     const saved = await workoutApi.saveSession(
       userId,
       {
@@ -218,11 +253,40 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
         new_swelling: answers?.newSwelling ?? null,
         gave_way: answers?.gaveWay ?? null,
         note: answers?.note ? answers.note : null,
+        effort: answers?.effort ?? null,
+        duration_min: status === 'skipped' ? null : minutesSince(Number(readStored(`${guidedKey(today)}.start`) ?? NaN), Date.now()),
       },
       logs,
     )
     setLoaded((current) => (current ? { ...current, session: saved, logs } : current))
     setReopened(false)
+    writeStored(guidedKey(today), null)
+    writeStored(`${guidedKey(today)}.start`, null)
+  }
+
+  function openGuided() {
+    const saved = restoreState(readStored(guidedKey(today)), day.items)
+    const state = saved && saved.stage !== 'finished' ? saved : startState(day.items, ticked)
+    if (readStored(`${guidedKey(today)}.start`) === null) writeStored(`${guidedKey(today)}.start`, String(Date.now()))
+    setGuided(state)
+  }
+
+  function changeGuided(next: GuidedState) {
+    setGuided(next)
+    writeStored(guidedKey(today), JSON.stringify(next))
+    if (next.done.length > 0) {
+      setTicked((current) => {
+        const merged = new Set(current)
+        next.done.forEach((id) => merged.add(id))
+        return merged
+      })
+    }
+  }
+
+  function finishGuided() {
+    setGuided(null)
+    writeStored(guidedKey(today), null)
+    startFinish()
   }
 
   function startFinish() {
@@ -412,6 +476,11 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
           <h2 className="workout-title">{t.workouts.kindName[day.kind]}</h2>
           {logged && <p className="status status-ok">{t.workouts.status[logged.status]}</p>}
           <p className="muted small">{t.workouts.progress(doneCount, total)}</p>
+          {doneCount < total && (
+            <button type="button" className="btn btn-primary guided-start" onClick={openGuided}>
+              {readStored(guidedKey(today)) ? t.workouts.guided.resume : t.workouts.guided.start}
+            </button>
+          )}
 
           {SECTIONS.map((section) => {
             const items = day.items.filter((item) => item.section === section)
@@ -487,6 +556,18 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
           onRemoveVideo={() => removeVideo(open.exercise)}
           onClose={() => setOpen(null)}
           today={!closed}
+        />
+      )}
+
+      {guided && (
+        <GuidedSession
+          items={day.items}
+          state={guided}
+          awayFromGym={away}
+          onChange={changeGuided}
+          onFeel={(id, feel) => setFeels((current) => ({ ...current, [id]: feel }))}
+          onFinish={finishGuided}
+          onClose={() => setGuided(null)}
         />
       )}
 

@@ -12,6 +12,7 @@ import {
   programState,
   setsOf,
   settingsProblem,
+  withoutEmpty,
   workoutFor,
   type WorkoutSettings,
 } from './today'
@@ -183,10 +184,32 @@ describe('finishing a session', () => {
     ])
   })
 
+  it('logs how an exercise felt, only where it was answered', () => {
+    const day = workoutFor(settings(), [], '2026-12-13')
+    const logs = logsFor(day.items, new Set(['bike_warmup', 'box_squat']), { box_squat: 'hard' })
+    expect(logs).toEqual([
+      { exercise_id: 'bike_warmup', sets_done: 1, load_kg: null, reps_in_reserve: null },
+      { exercise_id: 'box_squat', sets_done: 3, load_kg: null, reps_in_reserve: null, feel: 'hard' },
+    ])
+    expect(logs[0]).not.toHaveProperty('feel')
+  })
+
   it('logs no weight, even for strength work', () => {
     const day = workoutFor(settings(), [], '2026-12-13')
     const logs = logsFor(day.items, new Set(['box_squat']))
     expect(logs).toEqual([{ exercise_id: 'box_squat', sets_done: 3, load_kg: null, reps_in_reserve: null }])
+  })
+})
+
+describe('withoutEmpty', () => {
+  it('leaves out an effort and a duration that are not there', () => {
+    const row = { session_on: '2026-12-13', status: 'done', effort: null, duration_min: undefined }
+    expect(withoutEmpty(row)).toEqual({ session_on: '2026-12-13', status: 'done' })
+    expect(withoutEmpty(row)).not.toHaveProperty('effort')
+  })
+
+  it('keeps them when there is one', () => {
+    expect(withoutEmpty({ effort: 4, duration_min: 32 })).toEqual({ effort: 4, duration_min: 32 })
   })
 })
 

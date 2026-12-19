@@ -4,6 +4,7 @@ import { useI18n } from '../../lib/i18n'
 import { useDialog } from '../../lib/useDialog'
 
 const PAIN_LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+const EFFORT_LEVELS = [1, 2, 3, 4, 5]
 
 /** The colour of a picked pain level: the plan accepts up to 3. */
 export function painTone(level: number): 'pain-ok' | 'pain-mild' | 'pain-high' {
@@ -17,6 +18,8 @@ export interface CheckInAnswers {
   newSwelling: boolean
   gaveWay: boolean
   note: string
+  /** How hard the session felt, 1-5. Optional. */
+  effort: number | null
 }
 
 interface CheckInSheetProps {
@@ -40,6 +43,7 @@ export function CheckInSheet({ onSave, onCancel }: CheckInSheetProps) {
   const [newSwelling, setNewSwelling] = useState(false)
   const [gaveWay, setGaveWay] = useState(false)
   const [note, setNote] = useState('')
+  const [effort, setEffort] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   async function submit(event: FormEvent) {
@@ -51,7 +55,7 @@ export function CheckInSheet({ onSave, onCancel }: CheckInSheetProps) {
     setBusy(true)
     setError(null)
     try {
-      await onSave({ pain, newSwelling, gaveWay, note: note.trim() })
+      await onSave({ pain, newSwelling, gaveWay, note: note.trim(), effort })
     } catch (cause) {
       setError(errorMessage(cause))
       setBusy(false)
@@ -105,6 +109,25 @@ export function CheckInSheet({ onSave, onCancel }: CheckInSheetProps) {
             <span className="toggle-row-box" aria-hidden="true" />
             <span>{t.workouts.checkIn.gaveWay}</span>
           </button>
+
+          <div className="field">
+            <span id={`${titleId}-effort`}>{t.workouts.checkIn.effort}</span>
+            <div className="effort-scale" role="radiogroup" aria-labelledby={`${titleId}-effort`}>
+              {EFFORT_LEVELS.map((level) => (
+                <button
+                  key={level}
+                  type="button"
+                  role="radio"
+                  aria-checked={effort === level}
+                  className={effort === level ? 'pain-dot pain-dot-on pain-ok' : 'pain-dot'}
+                  onClick={() => setEffort((current) => (current === level ? null : level))}
+                >
+                  <span className="effort-number">{level}</span>
+                  <span className="effort-word">{t.workouts.checkIn.effortLevels[level - 1]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
 
           <label className="field">
             <span>{t.workouts.checkIn.note}</span>

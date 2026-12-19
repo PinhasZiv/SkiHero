@@ -5,7 +5,7 @@
 import { supabase } from '../supabase'
 import { groupLog, type LogDay } from './log'
 import type { DayRecord } from './schedule'
-import type { ExerciseLog, WorkoutSession, WorkoutSettings } from './today'
+import { withoutEmpty, type ExerciseLog, type WorkoutSession, type WorkoutSettings } from './today'
 
 export type SettingsInput = Omit<WorkoutSettings, 'user_id'>
 
@@ -85,7 +85,7 @@ export type SessionInput = Omit<WorkoutSession, 'id'>
 export async function saveSession(userId: string, input: SessionInput, logs: ExerciseLog[]): Promise<WorkoutSession> {
   const { data, error } = await supabase
     .from('workout_sessions')
-    .upsert({ ...input, user_id: userId }, { onConflict: 'user_id,session_on' })
+    .upsert({ ...withoutEmpty(input), user_id: userId }, { onConflict: 'user_id,session_on' })
     .select()
     .single()
   if (error) throw error

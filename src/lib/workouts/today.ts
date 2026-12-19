@@ -33,6 +33,10 @@ export interface WorkoutSession {
   new_swelling: boolean | null
   gave_way: boolean | null
   note: string | null
+  /** How hard it felt, 1-5 (0005_effort.sql). Missing on older rows. */
+  effort?: number | null
+  /** Minutes from the guided start to the knee check, when the session was guided. */
+  duration_min?: number | null
 }
 
 /** A row of workout_exercise_logs, without the ids the server fills in. */
@@ -41,6 +45,8 @@ export interface ExerciseLog {
   sets_done: number
   load_kg: number | null
   reps_in_reserve: number | null
+  /** How the exercise felt, asked in the guided session after the main work. */
+  feel?: 'easy' | 'right' | 'hard' | null
 }
 
 export type WorkoutSection = 'warmUp' | 'flexion' | 'main'
@@ -153,7 +159,11 @@ export function finishStatus(ticked: number, total: number): Exclude<WorkoutStat
  * The log rows for the ticked exercises: all of each one's sets. Weights are
  * no longer logged (the columns stay, so older rows keep theirs).
  */
-export function logsFor(items: readonly WorkoutItem[], ticked: ReadonlySet<string>): ExerciseLog[] {
+export function logsFor(
+  items: readonly WorkoutItem[],
+  ticked: ReadonlySet<string>,
+  feels: Readonly<Record<string, 'easy' | 'right' | 'hard'>> = {},
+): ExerciseLog[] {
   return items
     .filter((item) => ticked.has(item.prescription.exercise))
     .map((item) => ({
@@ -161,7 +171,23 @@ export function logsFor(items: readonly WorkoutItem[], ticked: ReadonlySet<strin
       sets_done: setsOf(item.prescription.dose),
       load_kg: null,
       reps_in_reserve: null,
+      // Only when answered, so a database without the column still takes the row.
+      ...(feels[item.prescription.exercise] ? { feel: feels[item.prescription.exercise] } : {}),
     }))
+}
+
+/**
+ * A session row as sent to the database: the effort and the duration only
+ * when there is one, so they never clear a value already saved, and a
+ * database without those columns still takes a row that has none.
+ */
+export function withoutEmpty<T extends { effort?: number | null; duration_min?: number | null }>(input: T): T {
+  const { effort, duration_min: duration, ...rest } = input
+  return {
+    ...rest,
+    ...(effort !== null && effort !== undefined ? { effort } : {}),
+    ...(duration !== null && duration !== undefined ? { duration_min: duration } : {}),
+  } as T
 }
 
 /** Whether any of the day's exercises has a stand-in for a day away from the gym. */
