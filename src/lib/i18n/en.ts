@@ -233,6 +233,12 @@ export const en: Strings = {
       summaryAlerts: (n: number) => (n === 0 ? 'No day with a sensitive knee or a warning sign' : n === 1 ? 'One day with a sensitive knee or a warning sign' : `${n} days with a sensitive knee or a warning sign`),
       next: 'To keep training, set a new target date in the program settings.',
     },
+    journey: {
+      aria: (phase: number, days: number) => `Journey to the summit: phase ${phase} of 5, ${days} days to the flight. Open the plan`,
+      daysLabel: (days: number): string => (days === 1 ? 'day to the flight' : 'days to the flight'),
+      phaseLine: (phase: number, name: string) => `Phase ${phase} of 5 · ${name}`,
+      phaseNames: ['Base', 'Strength', 'Power', 'Ski-specific', 'Taper'],
+    },
     morning: {
       title: 'How is the knee this morning?',
       body: "One question after yesterday's workout: what counts is whether the pain settled by morning.",

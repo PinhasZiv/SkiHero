@@ -39,7 +39,7 @@ test.describe('losing the connection', () => {
     const db = makeFakeDb({ workoutSettings: programSettings() })
     await seed(page, db)
     await page.goto('/')
-    await expect(page.getByText(/שלב 1/)).toBeVisible()
+    await expect(page.locator('.screen-subtitle').getByText(/שלב 1/)).toBeVisible()
 
     db.failing = true
     await returnAfterAWhile(page)
@@ -66,7 +66,7 @@ test.describe('timezone', () => {
     await seed(page, db)
     await page.goto('/')
 
-    await expect(page.getByText(/שלב 1/)).toBeVisible()
+    await expect(page.locator('.screen-subtitle').getByText(/שלב 1/)).toBeVisible()
     await expect.poll(() => db.profile.timezone).toBe('Asia/Jerusalem')
   })
 })
