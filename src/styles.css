@@ -647,7 +647,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .exercise-video-form { display: flex; flex-direction: column; gap: 10px; }
 .exercise-close { margin-top: 8px; }
 .pain-value { font-weight: 650; }
-.pain-scale { display: grid; grid-template-columns: repeat(11, 1fr); gap: 4px; direction: ltr; }
+/* Two rows (0-5, 6-10) so every number stays a thumb-sized target on a phone. */
+.pain-scale { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; direction: ltr; }
 .pain-dot {
   min-height: 44px;
   border: 1px solid var(--border);

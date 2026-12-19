@@ -612,7 +612,8 @@ test('when the workout settings cannot be read, it says so and offers a retry - 
 
 test('a held exercise has a set timer that counts down and then rests', async ({ page }) => {
   await page.clock.install()
-  const db = makeFakeDb({ workoutSettings: settings() })
+  // A climbing day is balance work whatever the weekday, so the held stance is always there.
+  const db = makeFakeDb(balanceDay())
   await seed(page, db)
   await page.goto('/?tab=workouts')
   await page.getByRole('button', { name: 'פרטים על עמידה על רגל אחת' }).click()
