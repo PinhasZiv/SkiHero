@@ -399,6 +399,8 @@ export const en: Strings = {
       reminderHint: "On training days a notification comes at 9:15 and at this time, and another at 20:00 if the session isn't marked yet. If this time is close to 9:15, only this one comes. The app's notifications need to be on in the Notifications screen.",
       noReminder: "On training days a notification comes at 9:15, and another at 20:00 if the session isn't marked yet. You can add a time of your own.",
       jumpsHint: 'Until then, phases 3 and 4 show exercises without jumps.',
+      lightWeek: 'A light week in phases 2 and 3',
+      lightWeekHint: 'In the third week of each of these phases, one set fewer in every exercise, to let the body recover. Best left on.',
       save: 'Save',
       saved: 'Settings saved',
       problems: {
