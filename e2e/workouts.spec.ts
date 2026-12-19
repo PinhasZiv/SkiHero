@@ -626,8 +626,9 @@ test('a held exercise has a set timer that counts down and then rests', async ({
 })
 
 test('strength exercises ask for no weight, and the session logs none', async ({ page }) => {
+  // A climbing day is balance work whatever the weekday, and it holds the supported lunge.
   const db = makeFakeDb({
-    workoutSettings: settings({ program_start: shift(-1), phase_started_on: shift(-1) }),
+    ...balanceDay(),
     workoutSessions: [{ id: 'ws-old', session_on: shift(-1), session_kind: 'B', phase: 1, status: 'done', pain: 0, new_swelling: false, gave_way: false, note: null }],
     workoutLogs: [{ session_id: 'ws-old', exercise_id: 'supported_lunge', sets_done: 3, load_kg: 8, reps_in_reserve: 3 }],
   })
