@@ -4,6 +4,7 @@
 
 import { addDays } from '../dates'
 import { EXERCISES, FLEXION, WARM_UP, sessionPlan, type Localized, type Prescription } from './program'
+import { atLevel, exerciseLevel, isLightWeek, type LevelEntry } from './progression'
 import { WEEK_SHAPES, daysToGoal, planWeekWithHistory, weekStart, type DayRecord, type Phase, type SessionKind } from './schedule'
 
 /** A row of workout_settings (0017_workouts.sql). */
@@ -63,6 +64,8 @@ export interface DayWorkout {
   climbing: boolean
   items: WorkoutItem[]
   note?: Localized
+  /** The third week of phases 2 and 3: one set fewer (progression.ts). */
+  lightWeek?: true
 }
 
 /**
@@ -94,6 +97,8 @@ export function workoutFor(
   date: string,
   loggedKind: SessionKind | null = null,
   history: LoggedWeek | null = null,
+  /** Each exercise's sessions this phase: with it the main work follows its ladder (progression.ts). */
+  ladder: ReadonlyMap<string, LevelEntry[]> | null = null,
 ): DayWorkout {
   const climbing = climbDates.includes(date)
   if (programState(settings, date) !== 'active') return { date, kind: null, climbing, items: [] }
@@ -114,15 +119,19 @@ export function workoutFor(
       : { today: weekStart(date), programStart: settings.program_start, records: [] },
   )
   const kind = loggedKind ?? week.days.find((day) => day.date === date)?.session ?? null
+  const lightWeek = isLightWeek(settings.phase, settings.phase_started_on, date)
   const plan = kind ? sessionPlan(settings.phase, kind, settings.jumps_cleared, daysToGoal(date, settings.goal_date)) : null
   if (!kind || !plan) return { date, kind: null, climbing, items: [] }
 
   const items: WorkoutItem[] = [
     ...WARM_UP.map((prescription) => ({ section: 'warmUp' as const, prescription })),
     ...FLEXION.map((prescription) => ({ section: 'flexion' as const, prescription })),
-    ...plan.main.map((prescription) => ({ section: 'main' as const, prescription })),
+    ...plan.main.map((prescription) => ({
+      section: 'main' as const,
+      prescription: ladder ? atLevel(prescription, exerciseLevel(ladder.get(prescription.exercise) ?? []), lightWeek) : prescription,
+    })),
   ]
-  return { date, kind, climbing, items, note: plan.note }
+  return { date, kind, climbing, items, note: plan.note, ...(ladder !== null && lightWeek ? { lightWeek: true } : {}) }
 }
 
 /** The next day after `today`, within two weeks, that has a session. */

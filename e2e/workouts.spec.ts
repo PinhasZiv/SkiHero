@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { FAKE_USER_ID, installSupabaseMock, makeFakeDb, seedSession, type FakeDb, type FakeWorkoutSettings } from './support/mockSupabase'
+import { FAKE_USER_ID, installSupabaseMock, makeFakeDb, seedSession, type FakeDb, type FakeWorkoutSession, type FakeWorkoutSettings } from './support/mockSupabase'
 
 /** "Today" as the app itself sees it - the fake profile's own timezone. */
 function appToday(): string {
@@ -827,4 +827,33 @@ test('no morning question after a skipped session', async ({ page }) => {
   await page.goto('/?tab=workouts')
   await expect(page.getByRole('button', { name: 'התחלת אימון מודרך' })).toBeVisible()
   await expect(page.locator('.morning-check')).toHaveCount(0)
+})
+
+test('an exercise that felt easy twice with a calm knee moves up a step', async ({ page }) => {
+  const ws = (id: string, on: string): FakeWorkoutSession => ({
+    id,
+    session_on: on,
+    session_kind: 'D',
+    phase: 2,
+    status: 'done',
+    pain: 0,
+    new_swelling: false,
+    gave_way: false,
+    note: null,
+  })
+  // A climbing day is the balance session whatever the weekday.
+  const db = makeFakeDb({
+    workoutSettings: settings({ program_start: shift(-20), phase: 2, phase_started_on: shift(-10) }),
+    workoutClimbs: [appToday()],
+    workoutSessions: [ws('ws-1', shift(-4)), ws('ws-2', shift(-2))],
+    workoutLogs: [
+      { session_id: 'ws-1', exercise_id: 'unstable_stance', sets_done: 3, load_kg: null, reps_in_reserve: null, feel: 'easy' },
+      { session_id: 'ws-2', exercise_id: 'unstable_stance', sets_done: 3, load_kg: null, reps_in_reserve: null, feel: 'easy' },
+    ],
+  })
+  await seed(page, db)
+  await page.goto('/?tab=workouts')
+  const item = page.locator('.workout-item', { has: page.getByRole('checkbox', { name: /^עמידה על משטח לא יציב/ }) })
+  await expect(item.locator('.workout-item-dose')).toHaveText('3 × 45 שנ׳ לכל רגל · מדרגה 2')
+  await expect(item.locator('.workout-item-cue')).toHaveText('עיניים עצומות או על משטח רך')
 })

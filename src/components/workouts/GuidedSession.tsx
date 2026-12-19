@@ -180,6 +180,7 @@ export function GuidedSession({ items, state, awayFromGym, onChange, onFeel, onF
             </h2>
             {animation && <ExerciseAnimation animation={animation} name={name} />}
             <p className="guided-dose">{item.prescription.dose[language]}</p>
+            {item.prescription.cue && <p className="muted small guided-cue">{item.prescription.cue[language]}</p>}
             {exercise.limit && <p className="status status-warn small">{exercise.limit[language]}</p>}
 
             {state.stage === 'feel' ? (
