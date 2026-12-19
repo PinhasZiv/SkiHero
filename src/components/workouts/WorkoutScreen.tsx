@@ -362,12 +362,11 @@ export function WorkoutScreen({ settings }: { settings: WorkoutSettings }) {
     if (!status) return
     await record(status, answers)
     setCheckingIn(false)
+    toast.show(t.workouts.saved)
     // A small celebration, once a day: a reload or a second save does not repeat it.
     if (readStored(celebratedKey(today)) === null) {
       writeStored(celebratedKey(today), '1')
       setCelebrating(true)
-    } else {
-      toast.show(t.workouts.saved)
     }
   }
 
