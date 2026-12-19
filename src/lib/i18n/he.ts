@@ -8,7 +8,16 @@
 // literal types here would force the English dictionary to contain these
 // exact strings. Without it, English is only required to match the shape.
 
+import type { HopTest } from '../workouts/hops'
 import type { PhysioSummary } from '../workouts/insights'
+
+/** The hop tests' names, also used in the physio summary. */
+const HOP_NAMES: Record<HopTest, string> = {
+  single: 'ניתור יחיד למרחק',
+  triple: 'שלושה ניתורים',
+  crossover: 'שלושה ניתורים בזיגזג',
+  timed: '6 מטר על זמן',
+}
 
 export const he = {
   // The product name stays in Latin letters in Hebrew too.
@@ -168,6 +177,24 @@ export const he = {
       note: 'הערה (לא חובה)',
       save: 'שמירה',
     },
+    hops: {
+      title: 'מבחני ניתור',
+      intro: 'שני ניסיונות לכל רגל, והאפליקציה משווה את השמאלית לימנית. מרחק בס״מ, ה-6 מטר בשניות.',
+      target: (target: number, passed: number, needed: number) => `יעד השלב: ${target}% לפחות · ${passed} מתוך ${needed} עומדים ביעד`,
+      targetMet: 'כל המבחנים של השלב עומדים ביעד. ההחלטה על המעבר נשארת שלך ושל הפיזיותרפיסט.',
+      noTarget: 'יעד הסימטריה נקבע בשלבים 3 ו-4. אפשר כבר למדוד כדי לראות את הכיוון.',
+      names: HOP_NAMES,
+      unit: (test: HopTest): string => (test === 'timed' ? 'שנ׳' : 'ס״מ'),
+      result: (lsi: number, date: string) => `שמאל ${lsi}% מימין · ${date}`,
+      none: 'עוד לא נמדד',
+      enter: 'הזנת מדידה',
+      leftTry: (n: number) => `שמאל, ניסיון ${n}`,
+      rightTry: (n: number) => `ימין, ניסיון ${n}`,
+      save: 'שמירה',
+      cancel: 'ביטול',
+      needBoth: 'צריך לפחות ניסיון אחד לכל רגל, במספר גדול מאפס.',
+      saved: 'המדידה נשמרה',
+    },
     morning: {
       title: 'איך הברך הבוקר?',
       body: 'שאלה אחת אחרי האימון של אתמול: מה שקובע הוא אם הכאב נרגע עד הבוקר.',
@@ -286,6 +313,7 @@ export const he = {
             ? `כאב בבוקר שאחרי: ממוצע ${s.avgMorningPain} מתוך 10 (${s.mornings} בקרים) · נפיחות בבוקר: ${s.morningSwellingDays} ימים`
             : 'לא נרשמו בדיקות בוקר',
           ...(s.avgEffort !== null ? [`מאמץ ממוצע: ${s.avgEffort} מתוך 5`] : []),
+          ...(s.hops.length > 0 ? [`מבחני ניתור (שמאל מול ימין): ${s.hops.map((h) => `${HOP_NAMES[h.test]} ${h.lsi}%`).join(', ')}`] : []),
           ...(s.notes.length > 0 ? ['הערות:', ...s.notes.map((n) => `- ${date(n.date)}: ${n.text}`)] : []),
         ].join('\n'),
     },

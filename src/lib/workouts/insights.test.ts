@@ -117,6 +117,16 @@ describe('physioSummary', () => {
     expect(physioSummary(days, settings, '2026-12-14')).toMatchObject({ mornings: 0, avgMorningPain: null })
   })
 
+  it('adds the newest symmetry of each hop test in the four weeks', () => {
+    const hop = (tested_on: string, test: 'single' | 'timed', left1: number, right1: number) => ({ tested_on, test, left1, left2: null, right1, right2: null })
+    const hops = [hop('2026-12-01', 'single', 80, 100), hop('2026-12-12', 'single', 90, 100), hop('2026-12-12', 'timed', 2.5, 2.0), hop('2026-10-01', 'single', 50, 100)]
+    expect(physioSummary([], settings, '2026-12-14', [], hops).hops).toEqual([
+      { test: 'single', lsi: 90, date: '2026-12-12' },
+      { test: 'timed', lsi: 80, date: '2026-12-12' },
+    ])
+    expect(physioSummary([], settings, '2026-12-14').hops).toEqual([])
+  })
+
   it('starts no earlier than the program', () => {
     expect(physioSummary([], { ...settings, program_start: '2026-12-10' }, '2026-12-14').from).toBe('2026-12-10')
   })

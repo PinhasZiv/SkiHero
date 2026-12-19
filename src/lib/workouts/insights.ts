@@ -2,6 +2,7 @@
 // with the physio, a hint about the next phase and the set timer's hold time. Pure helpers, so they can be tested without a browser.
 
 import { addDays, daysBetween } from '../dates'
+import { HOP_TESTS, latestByTest, lsi, type HopRow, type HopTest } from './hops'
 import { kneeSummary, type LogDay } from './log'
 import type { Localized } from './program'
 import { PAIN_LIMIT } from './knee'
@@ -70,6 +71,8 @@ export interface PhysioSummary {
   avgMorningPain: number | null
   morningSwellingDays: number
   avgEffort: number | null
+  /** The newest symmetry of each hop test tested in these weeks, left against right. */
+  hops: { test: HopTest; lsi: number; date: string }[]
 }
 
 /** The facts of the last four weeks, for the text the person shares with the physio. */
@@ -78,6 +81,7 @@ export function physioSummary(
   settings: WorkoutSettings,
   today: string,
   mornings: readonly MorningPoint[] = [],
+  hops: readonly HopRow[] = [],
 ): PhysioSummary {
   const back = addDays(today, -(SUMMARY_DAYS - 1))
   const from = back > settings.program_start ? back : settings.program_start
@@ -107,7 +111,17 @@ export function physioSummary(
     avgMorningPain: average(ownMornings.map((m) => m.pain)),
     morningSwellingDays: ownMornings.filter((m) => m.more_swelling).length,
     avgEffort: average(inRange.map((day) => day.session.effort).filter((e): e is number => typeof e === 'number')),
+    hops: hopLines(hops.filter((h) => h.tested_on >= from && h.tested_on <= today)),
   }
+}
+
+function hopLines(rows: readonly HopRow[]): PhysioSummary['hops'] {
+  const latest = latestByTest(rows)
+  return HOP_TESTS.flatMap((test) => {
+    const row = latest[test]
+    const value = row ? lsi(row) : null
+    return row && value !== null ? [{ test, lsi: value, date: row.tested_on }] : []
+  })
 }
 
 function average(values: readonly number[]): number | null {

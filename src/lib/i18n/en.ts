@@ -5,8 +5,17 @@
 // half-translated interface is worse than an untranslated one, because you
 // only find the gaps by stumbling into them.
 
+import type { HopTest } from '../workouts/hops'
 import type { PhysioSummary } from '../workouts/insights'
 import type { Strings } from './he'
+
+/** The hop tests' names, also used in the physio summary. */
+const HOP_NAMES: Record<HopTest, string> = {
+  single: 'Single hop for distance',
+  triple: 'Triple hop',
+  crossover: 'Crossover hop',
+  timed: '6 m timed hop',
+}
 
 export const en: Strings = {
   appName: 'SkiHero',
@@ -168,6 +177,24 @@ export const en: Strings = {
       note: 'Note (optional)',
       save: 'Save',
     },
+    hops: {
+      title: 'Hop tests',
+      intro: 'Two tries per leg, and the app compares the left leg with the right. Distances in cm, the 6 m hop in seconds.',
+      target: (target: number, passed: number, needed: number) => `Phase target: at least ${target}% · ${passed} of ${needed} meet it`,
+      targetMet: "Every test for this phase meets the target. Moving on stays your and your physio's decision.",
+      noTarget: 'The symmetry target applies in phases 3 and 4. You can already measure to see the trend.',
+      names: HOP_NAMES,
+      unit: (test: HopTest): string => (test === 'timed' ? 's' : 'cm'),
+      result: (lsi: number, date: string) => `Left ${lsi}% of right · ${date}`,
+      none: 'Not measured yet',
+      enter: 'Enter a result',
+      leftTry: (n: number) => `Left, try ${n}`,
+      rightTry: (n: number) => `Right, try ${n}`,
+      save: 'Save',
+      cancel: 'Cancel',
+      needBoth: 'Enter at least one try per leg, above zero.',
+      saved: 'Result saved',
+    },
     morning: {
       title: 'How is the knee this morning?',
       body: "One question after yesterday's workout: what counts is whether the pain settled by morning.",
@@ -286,6 +313,7 @@ export const en: Strings = {
             ? `Pain the morning after: average ${s.avgMorningPain} of 10 (${s.mornings} mornings) · morning swelling: ${s.morningSwellingDays} days`
             : 'No morning checks logged',
           ...(s.avgEffort !== null ? [`Average effort: ${s.avgEffort} of 5`] : []),
+          ...(s.hops.length > 0 ? [`Hop tests (left vs right): ${s.hops.map((h) => `${HOP_NAMES[h.test]} ${h.lsi}%`).join(', ')}`] : []),
           ...(s.notes.length > 0 ? ['Notes:', ...s.notes.map((n) => `- ${date(n.date)}: ${n.text}`)] : []),
         ].join('\n'),
     },

@@ -104,3 +104,59 @@ test('the log shows a knee pain chart, the phase readiness, and copies a summary
   const copied = await page.evaluate(() => navigator.clipboard.readText())
   expect(copied).toContain('סיכום אימוני שיקום הברך')
 })
+
+test('hop tests: entering two tries a leg shows the left leg against the right and the phase target', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.addInitScript(() => { Object.defineProperty(navigator, 'share', { value: undefined }) })
+  const db = makeFakeDb({
+    workoutSettings: programSettings({ program_start: shift(-40), phase: 3, phase_started_on: shift(-10), jumps_cleared: true }),
+    workoutSessions: [session('ws-1', shift(-2), { pain: 1, phase: 3 })],
+    workoutLogs: [],
+    workoutHops: [{ tested_on: shift(-7), test: 'single', left1: 90, left2: null, right1: 120, right2: null }],
+  })
+  await seed(page, db)
+  await page.goto('/?tab=workouts')
+  await page.getByRole('button', { name: 'יומן' }).click()
+
+  const card = page.locator('.hop-tests')
+  await expect(card.getByRole('heading', { name: 'מבחני ניתור' })).toBeVisible()
+  await expect(card.getByText('יעד השלב: 80% לפחות · 0 מתוך 1 עומדים ביעד')).toBeVisible()
+  const single = card.locator('.hop-test[data-test="single"]')
+  await expect(single.locator('.hop-result')).toContainText('שמאל 75% מימין')
+  await expect(single.locator('.hop-result-below')).toBeVisible()
+  await expect(card.locator('.hop-test[data-test="timed"]')).toContainText('עוד לא נמדד')
+
+  // One leg alone is not a result.
+  await single.getByRole('button', { name: 'הזנת מדידה' }).click()
+  await single.getByLabel('שמאל, ניסיון 1 (ס״מ)').fill('100')
+  await single.getByRole('button', { name: 'שמירה' }).click()
+  await expect(single.getByRole('alert')).toHaveText('צריך לפחות ניסיון אחד לכל רגל, במספר גדול מאפס.')
+
+  // The better try of each leg counts: 105 of 125 is 84%.
+  await single.getByLabel('שמאל, ניסיון 2 (ס״מ)').fill('105')
+  await single.getByLabel('ימין, ניסיון 1 (ס״מ)').fill('120')
+  await single.getByLabel('ימין, ניסיון 2 (ס״מ)').fill('125')
+  await single.getByRole('button', { name: 'שמירה' }).click()
+  await expect(single.locator('.hop-result')).toContainText('שמאל 84% מימין')
+  await expect(card.locator('.hop-target-met')).toBeVisible()
+  expect(db.workoutHops).toContainEqual({ tested_on: appToday(), test: 'single', left1: 100, left2: 105, right1: 120, right2: 125 })
+
+  // The summary for the physio carries the newest result.
+  await page.getByRole('button', { name: 'שיתוף סיכום לפיזיותרפיסט' }).click()
+  await expect(page.getByText('הסיכום הועתק', { exact: false })).toBeVisible()
+  const copied = await page.evaluate(() => navigator.clipboard.readText())
+  expect(copied).toContain('מבחני ניתור (שמאל מול ימין): ניתור יחיד למרחק 84%')
+})
+
+test('no hop tests before jumps are cleared', async ({ page }) => {
+  const db = makeFakeDb({
+    workoutSettings: programSettings({ program_start: shift(-10), phase: 3, phase_started_on: shift(-10) }),
+    workoutSessions: [session('ws-1', shift(-2), { pain: 1, phase: 3 })],
+    workoutLogs: [],
+  })
+  await seed(page, db)
+  await page.goto('/?tab=workouts')
+  await page.getByRole('button', { name: 'יומן' }).click()
+  await expect(page.locator('.workout-log-day')).toHaveCount(1)
+  await expect(page.locator('.hop-tests')).toHaveCount(0)
+})

@@ -26,6 +26,7 @@ export interface FakeDb {
   workoutClimbs?: string[]
   workoutSessions?: FakeWorkoutSession[]
   workoutMornings?: FakeMorning[]
+  workoutHops?: FakeHop[]
   workoutLogs?: FakeExerciseLog[]
   workoutVideos?: Record<string, string>
   /** Today's moved reminder, by local date: minutes since midnight. */
@@ -65,6 +66,15 @@ export interface FakeMorning {
   check_on: string
   pain: number
   more_swelling: boolean
+}
+
+export interface FakeHop {
+  tested_on: string
+  test: 'single' | 'triple' | 'crossover' | 'timed'
+  left1: number
+  left2: number | null
+  right1: number
+  right2: number | null
 }
 
 export interface FakeExerciseLog {
@@ -125,6 +135,20 @@ export async function installSupabaseMock(page: Page, db: FakeDb): Promise<void>
     }
 
     if (table === 'push_subscriptions') return json(route, [])
+
+    if (table === 'workout_hop_tests') {
+      db.workoutHops ??= []
+      if (method === 'GET') {
+        const from = (url.searchParams.get('tested_on') ?? '').replace(/^gte\./, '')
+        const rows = [...db.workoutHops].sort((a, b) => (a.tested_on < b.tested_on ? -1 : 1))
+        return json(route, from ? rows.filter((row) => row.tested_on >= from) : rows)
+      }
+      if (method === 'POST') {
+        const { user_id: _user, ...row } = request.postDataJSON() as FakeHop & { user_id?: string }
+        db.workoutHops = [...db.workoutHops.filter((h) => !(h.tested_on === row.tested_on && h.test === row.test)), row]
+        return json(route, wantsSingle ? row : [row], 201)
+      }
+    }
 
     if (table === 'workout_morning_checks') {
       db.workoutMornings ??= []
