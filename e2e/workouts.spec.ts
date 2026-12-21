@@ -861,3 +861,49 @@ test('an exercise that felt easy twice with a calm knee moves up a step', async 
   await expect(item.locator('.workout-item-dose')).toHaveText('3 × 45 שנ׳ לכל רגל · מדרגה 2')
   await expect(item.locator('.workout-item-cue')).toHaveText('עיניים עצומות או על משטח רך')
 })
+
+test('already warm after climbing: the warm-up can be skipped, and the rest done counts as a full session', async ({ page }) => {
+  const db = makeFakeDb(balanceDay())
+  await seed(page, db)
+  await page.goto('/?tab=workouts')
+  await expect(page.getByText('0 מתוך 9 תרגילים')).toBeVisible()
+
+  await page.getByRole('button', { name: 'כבר חם? דילוג על החימום' }).click()
+  await expect(page.getByText('0 מתוך 7 תרגילים')).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: /^אופניים נייחים/ })).toHaveCount(0)
+  await expect(page.getByText('דילגת על החימום היום. האימון עדיין נרשם כמלא אם עושים את כל השאר.')).toBeVisible()
+
+  // The choice holds for the day, after a reload too, and can be taken back.
+  await page.reload()
+  await expect(page.getByText('0 מתוך 7 תרגילים')).toBeVisible()
+  await page.getByRole('button', { name: 'להחזיר את החימום' }).click()
+  await expect(page.getByText('0 מתוך 9 תרגילים')).toBeVisible()
+  await page.getByRole('button', { name: 'כבר חם? דילוג על החימום' }).click()
+
+  const boxes = page.getByRole('checkbox')
+  await expect(boxes).toHaveCount(7)
+  for (let i = 0; i < 7; i += 1) await boxes.nth(i).click()
+  await expect(page.getByText('7 מתוך 7 תרגילים')).toBeVisible()
+  await page.getByRole('button', { name: 'סיום ובדיקת ברך' }).click()
+  const sheet = page.getByRole('dialog', { name: 'איך הברך אחרי האימון?' })
+  await sheet.getByRole('radio', { name: '0', exact: true }).click()
+  await sheet.getByRole('button', { name: 'שמירה' }).click()
+  await expect.poll(() => db.workoutSessions?.[0]?.status).toBe('done')
+  expect((db.workoutLogs ?? []).map((log) => log.exercise_id)).not.toContain('bike_warmup')
+})
+
+test('in the guided session, already warm skips the whole warm-up and goes on to the flexion work', async ({ page }) => {
+  const db = makeFakeDb(balanceDay())
+  await seed(page, db)
+  await page.goto('/?tab=workouts')
+  await page.getByRole('button', { name: 'התחלת אימון מודרך' }).click()
+
+  const guided = page.getByRole('dialog', { name: 'אופניים נייחים' })
+  await expect(guided.getByText('תרגיל 1 מתוך 9')).toBeVisible()
+  await guided.getByRole('button', { name: 'כבר חם: דילוג על כל החימום' }).click()
+
+  const flexion = page.getByRole('dialog', { name: 'כיפוף על כיסא עם כרית' })
+  await expect(flexion.getByText('תרגיל 1 מתוך 7')).toBeVisible()
+  // Past the warm-up, the button is gone.
+  await expect(flexion.getByRole('button', { name: 'כבר חם: דילוג על כל החימום' })).toHaveCount(0)
+})

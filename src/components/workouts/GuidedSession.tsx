@@ -28,6 +28,8 @@ interface GuidedSessionProps {
   onFinish: () => void
   /** Leaves the session; it resumes where it was. */
   onClose: () => void
+  /** Already warm: drops the whole warm-up and goes on to what is left. */
+  onSkipWarmUp?: () => void
 }
 
 function audioContext(): AudioContextConstructor | undefined {
@@ -76,7 +78,7 @@ function useCountdown(endsAt: number | null, onZero: () => void): number | null 
  * which leg, a countdown for timed sets, the rest in between, and a one-tap
  * "how did it feel" after the main work. Ticks each exercise as it is done.
  */
-export function GuidedSession({ items, state, awayFromGym, onChange, onFeel, onFinish, onClose }: GuidedSessionProps) {
+export function GuidedSession({ items, state, awayFromGym, onChange, onFeel, onFinish, onClose, onSkipWarmUp }: GuidedSessionProps) {
   const { t, language } = useI18n()
   const { titleId, dialogProps } = useDialog<HTMLDivElement>(onClose)
   const beeper = useMemo(() => makeBeeper(audioContext(), soundOn), [])
@@ -244,6 +246,12 @@ export function GuidedSession({ items, state, awayFromGym, onChange, onFeel, onF
                   </button>
                 ) : null}
               </>
+            )}
+
+            {onSkipWarmUp && item?.section === 'warmUp' && (
+              <button type="button" className="btn btn-ghost btn-small guided-skip-warm-up" onClick={() => { setEndsAt(null); onSkipWarmUp() }}>
+                {t.workouts.guided.skipWarmUp}
+              </button>
             )}
 
             <div className="guided-nav">
