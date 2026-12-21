@@ -852,3 +852,8 @@ text.anim-limit { fill: var(--gold); font-size: 5px; font-weight: 700; }
 .journey-station-reached { stroke: var(--accent); }
 .journey-summit { fill: var(--gold); }
 .journey-dot { fill: var(--accent); stroke: var(--surface); stroke-width: 3; }
+
+/* Skipping the warm-up when already warm. */
+.workout-warm-up-skip { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 0 8px; }
+.workout-warm-up-skip p { margin: 0; }
+.guided-skip-warm-up { align-self: center; }

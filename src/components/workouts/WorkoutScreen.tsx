@@ -25,6 +25,7 @@ import { useToast } from '../Toast'
 import { CheckInSheet, type CheckInAnswers } from './CheckInSheet'
 import { ExerciseSheet } from './ExerciseSheet'
 import { GuidedSession } from './GuidedSession'
+import { itemsToDo, warmUpSkipKey } from '../../lib/workouts/warmUp'
 import { KneeLightCard, MorningCheck } from './MorningCheck'
 import { kneeLight, morningBaseline } from '../../lib/workouts/knee'
 import { showsMorningCheck } from '../../lib/workouts/schedule'
@@ -132,6 +133,7 @@ export function WorkoutScreen({
   const [checkingIn, setCheckingIn] = useState(false)
   const [busy, setBusy] = useState(false)
   const [away, setAway] = useState(() => readAway(today))
+  const [warmUpSkipped, setWarmUpSkipped] = useState(() => readStored(warmUpSkipKey(today)) === '1')
   // A logged day is closed: its summary shows in place of the list, until
   // the person opens it again to change something.
   const [reopened, setReopened] = useState(false)
@@ -156,6 +158,7 @@ export function WorkoutScreen({
 
   useEffect(() => {
     setAway(readAway(today))
+    setWarmUpSkipped(readStored(warmUpSkipKey(today)) === '1')
   }, [today])
 
   function toggleAway() {
@@ -272,7 +275,9 @@ export function WorkoutScreen({
     logged !== null &&
     logged.status !== 'skipped' &&
     assessCheckIn({ pain: logged.pain ?? 0, newSwelling: logged.new_swelling === true, gaveWay: logged.gave_way === true }) === 'stop'
-  const total = day.items.length
+  // What is left to do today: the warm-up leaves the list when it is skipped.
+  const toDo = itemsToDo(day.items, warmUpSkipped)
+  const total = toDo.length
   // A logged day reads as finished: its summary, not the list to tick.
   const closed = logged !== null && !reopened
   const closedNext = closed ? nextWorkout(settings, loaded.climbs, today, loaded.records) : null
@@ -281,7 +286,7 @@ export function WorkoutScreen({
   const weekRecords: DayRecord[] = loaded.session ? [...loaded.records, { date: today, status: loaded.session.status }] : loaded.records
   const week = weekProgress(settings, loaded.climbs, weekRecords, today)
   const streak = weekStreak(settings, [...loaded.pastClimbs, ...loaded.climbs], [...loaded.history, ...weekRecords], today)
-  const doneCount = day.items.filter((item) => ticked.has(item.prescription.exercise)).length
+  const doneCount = toDo.filter((item) => ticked.has(item.prescription.exercise)).length
   const todayMorning = loaded.mornings.find((m) => m.check_on === today) ?? null
   const baseline = morningBaseline(
     loaded.mornings
@@ -336,7 +341,7 @@ export function WorkoutScreen({
 
   async function record(status: WorkoutSession['status'], answers: CheckInAnswers | null) {
     if (!day.kind) return
-    const logs = status === 'skipped' ? [] : logsFor(day.items, ticked, feels)
+    const logs = status === 'skipped' ? [] : logsFor(toDo, ticked, feels)
     const saved = await workoutApi.saveSession(
       userId,
       {
@@ -360,8 +365,8 @@ export function WorkoutScreen({
   }
 
   function openGuided() {
-    const saved = restoreState(readStored(guidedKey(today)), day.items)
-    const state = saved && saved.stage !== 'finished' ? saved : startState(day.items, ticked)
+    const saved = restoreState(readStored(guidedKey(today)), toDo)
+    const state = saved && saved.stage !== 'finished' ? saved : startState(toDo, ticked)
     if (readStored(`${guidedKey(today)}.start`) === null) writeStored(`${guidedKey(today)}.start`, String(Date.now()))
     setGuided(state)
   }
@@ -376,6 +381,15 @@ export function WorkoutScreen({
         return merged
       })
     }
+  }
+
+  // Already warm (straight after climbing, say): the warm-up leaves today's
+  // list, and an open guided session moves on to what is left.
+  function setWarmUp(skipped: boolean) {
+    setWarmUpSkipped(skipped)
+    writeStored(warmUpSkipKey(today), skipped ? '1' : null)
+    writeStored(guidedKey(today), null)
+    if (guided) setGuided(startState(itemsToDo(day.items, skipped), ticked))
   }
 
   function finishGuided() {
@@ -624,8 +638,17 @@ export function WorkoutScreen({
             return (
               <section key={section} className="workout-section">
                 <h3 className="workout-section-title">{t.workouts.sections[section]}</h3>
+                {section === 'warmUp' && (
+                  <div className="workout-warm-up-skip">
+                    {warmUpSkipped && <p className="muted small">{t.workouts.warmUpSkipped}</p>}
+                    <button type="button" className="btn btn-ghost btn-small" onClick={() => setWarmUp(!warmUpSkipped)}>
+                      {warmUpSkipped ? t.workouts.warmUpBack : t.workouts.skipWarmUp}
+                    </button>
+                  </div>
+                )}
                 {section === 'main' && day.note && <p className="muted small">{day.note[language]}</p>}
                 {section === 'main' && day.lightWeek && <p className="muted small workout-light-week">{t.workouts.lightWeek}</p>}
+                {!(section === 'warmUp' && warmUpSkipped) && (
                 <ul className="workout-list">
                   {items.map(({ prescription }) => {
                     const exercise = EXERCISES[prescription.exercise]
@@ -668,6 +691,7 @@ export function WorkoutScreen({
                     )
                   })}
                 </ul>
+                )}
               </section>
             )
           })}
@@ -702,12 +726,13 @@ export function WorkoutScreen({
 
       {guided && (
         <GuidedSession
-          items={day.items}
+          items={toDo}
           state={guided}
           awayFromGym={away}
           onChange={changeGuided}
           onFeel={(id, feel) => setFeels((current) => ({ ...current, [id]: feel }))}
           onFinish={finishGuided}
+          onSkipWarmUp={() => setWarmUp(true)}
           onClose={() => setGuided(null)}
         />
       )}
