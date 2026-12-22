@@ -144,8 +144,8 @@ test('the two questions about today sit together, before the day\'s reminders', 
 
   // In the page's order: climbing, its note, away from the gym, then the reminders.
   const order = await page.evaluate(() => {
-    const climbRow = [...document.querySelectorAll('.toggle-row')].find((el) => el.textContent?.includes('טיפוס'))
-    const awayRow = [...document.querySelectorAll('.toggle-row')].find((el) => el.textContent?.includes('חדר כושר'))
+    const climbRow = Array.from(document.querySelectorAll('.toggle-row')).find((el) => el.textContent?.includes('טיפוס'))
+    const awayRow = Array.from(document.querySelectorAll('.toggle-row')).find((el) => el.textContent?.includes('חדר כושר'))
     const card = document.querySelector('.today-reminder')
     if (!climbRow || !awayRow || !card) return null
     const between: string[] = []
