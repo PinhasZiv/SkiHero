@@ -570,6 +570,22 @@ export function WorkoutScreen({
         </p>
       )}
 
+      {/* The two questions about today sit together, before the day's reminders. */}
+      {!closed && day.kind && hasAtHomeOption(day.items) && (
+        <>
+          <button
+            type="button"
+            className={away ? 'toggle-row toggle-row-on' : 'toggle-row'}
+            aria-pressed={away}
+            onClick={toggleAway}
+          >
+            <span className="toggle-row-box" aria-hidden="true" />
+            <span>{t.workouts.awayFromGym}</span>
+          </button>
+          {away && <p className="muted small workout-climb-note">{t.workouts.awayFromGymNote}</p>}
+        </>
+      )}
+
       {closed && logged && (
         <section className="card day-closed" aria-live="polite">
           <h2 className="workout-title">{t.workouts.kindName[logged.session_kind]}</h2>
@@ -594,21 +610,6 @@ export function WorkoutScreen({
           onMove={moveReminder}
           onReset={resetReminder}
         />
-      )}
-
-      {!closed && day.kind && hasAtHomeOption(day.items) && (
-        <>
-          <button
-            type="button"
-            className={away ? 'toggle-row toggle-row-on' : 'toggle-row'}
-            aria-pressed={away}
-            onClick={toggleAway}
-          >
-            <span className="toggle-row-box" aria-hidden="true" />
-            <span>{t.workouts.awayFromGym}</span>
-          </button>
-          {away && <p className="muted small workout-climb-note">{t.workouts.awayFromGymNote}</p>}
-        </>
       )}
 
       {state === 'active' && !day.kind && (

@@ -131,3 +131,27 @@ test('with the light-week switch off, the third week of phase 2 keeps its full s
   await expect(page.locator('.workout-item').first()).toBeVisible()
   await expect(page.locator('.workout-light-week')).toHaveCount(0)
 })
+
+test('the two questions about today sit together, before the day\'s reminders', async ({ page }) => {
+  await seed(page, makeFakeDb({ workoutSettings: programSettings(), workoutClimbs: [appToday()] }))
+  await page.goto('/?tab=workouts')
+  const climb = page.getByRole('button', { name: 'יש לי טיפוס היום' })
+  const away = page.getByRole('button', { name: 'אני לא בחדר כושר היום' })
+  const reminder = page.locator('.today-reminder')
+  await expect(climb).toBeVisible()
+  await expect(away).toBeVisible()
+  await expect(reminder).toBeVisible()
+
+  // In the page's order: climbing, its note, away from the gym, then the reminders.
+  const order = await page.evaluate(() => {
+    const climbRow = [...document.querySelectorAll('.toggle-row')].find((el) => el.textContent?.includes('טיפוס'))
+    const awayRow = [...document.querySelectorAll('.toggle-row')].find((el) => el.textContent?.includes('חדר כושר'))
+    const card = document.querySelector('.today-reminder')
+    if (!climbRow || !awayRow || !card) return null
+    const between: string[] = []
+    for (let el = climbRow.nextElementSibling; el && el !== awayRow; el = el.nextElementSibling) between.push(el.className)
+    const reminderAfter = Boolean(awayRow.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)
+    return { between, reminderAfter }
+  })
+  expect(order).toEqual({ between: ['muted small workout-climb-note'], reminderAfter: true })
+})
